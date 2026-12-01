@@ -69,8 +69,8 @@ raw commands ad hoc.
 - `MCP_USERNAME`, `MCP_PASSWORD` — required in `.env` with `MCP=true`; validated
   by `make check_env_variables` (username: letters only, 5+ characters; password:
   alphanumeric, 10+ characters, at least one letter and one digit).
-- `TIME_SERIES_MCP_IMAGE` — optional MCP image repository, default
-  `industrial-edge-insights-time-series-mcp`; tag `2026.1.0`.
+- `TIME_SERIES_MCP_SERVER_IMAGE` — MCP image repository, default
+  `intel/ia-time-series-mcp-server`; tagged with `IMAGE_SUFFIX`.
 - MCP backend settings are supplied by the overlay. Native Kapacitor task APIs
   support running-task status. Complete stop requires a microservice
   `/stop_pipeline` endpoint that shuts down the daemon; task-only images must be rebuilt.

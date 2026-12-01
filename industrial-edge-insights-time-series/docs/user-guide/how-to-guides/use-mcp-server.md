@@ -47,8 +47,8 @@ with the MCP image. The server verifies daemon shutdown before reporting success
    The MCP image is built locally; a published MCP image is not required.
    Runtime package versions are pinned in `mcp-server/requirements.txt`, but
    transitive dependencies are not hash-locked.
-   `DOCKER_REGISTRY` and `TIME_SERIES_MCP_IMAGE` control its registry and repository.
-   Its default tag is `2026.1.0`.
+   `DOCKER_REGISTRY` and `TIME_SERIES_MCP_SERVER_IMAGE` control its registry and repository.
+   Its tag comes from `IMAGE_SUFFIX`.
 
 3. Select one ingestion path:
 
