@@ -10,7 +10,7 @@ All notable changes to this project are documented in this file.
 - Added GPU render-device access for Ubuntu 26.04 hosts in Docker Compose. ([#62])
 
 ### Changed
-- Updated the sample app image tag to `2026.3.0` on the release branch and moved the Python base images, including the MCP server's, to 3.14. ([#4432], [#4440], [#106], [#109])
+- Updated the sample app image tag to `2026.3.0-rc2` on the release branch and moved the Python base images, including the MCP server's, to 3.14. ([#4432], [#4440], [#106], [#109])
 - Updated Telegraf, InfluxDB, Grafana, Eclipse Mosquitto, and NGINX container images. ([#66])
 - Updated OPC UA simulator dependencies for compatibility with Python 3.14. ([#4475])
 - Improved GPU/NPU functional tests to verify accelerated classifier execution and deployment readiness. ([#4376], [#41])

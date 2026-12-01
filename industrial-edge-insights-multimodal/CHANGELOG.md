@@ -16,7 +16,7 @@ All notable changes to this project are documented in this file.
 - Consolidated the Insights Workbench into the multimodal UI service and retired its standalone container. ([#4494])
 - Updated the weld-defect classification model to the Geti 3 version. ([#18])
 - Removed Helm as a supported deployment option, leaving Docker Compose as the supported method. ([#22])
-- Updated Python base images to 3.14 and moved the sample app and DL Streamer Pipeline Server image tags to the 2026.3.0 release. ([#4440]) ([#4432]) ([#106]) ([#109])
+- Updated Python base images to 3.14 and moved the sample app and DL Streamer Pipeline Server image tags to the 2026.3 RC2 release. ([#4440]) ([#4432]) ([#106]) ([#109])
 - Refreshed third-party container images, including Telegraf, InfluxDB, Grafana, Mosquitto, NGINX, MediaMTX, SeaweedFS, and coturn. ([#66])
 - Reduced the UI service image size and lowered the default vLLM memory footprint. ([#45]) ([#70])
 - Expanded CPU, GPU, NPU, vLLM, and agentic deployment validation in functional tests and CI. ([#4376]) ([#4500]) ([#41])
