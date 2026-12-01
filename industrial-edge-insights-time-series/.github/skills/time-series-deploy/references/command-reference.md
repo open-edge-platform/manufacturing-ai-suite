@@ -93,5 +93,5 @@ and post `config.json` (or `config-batch.json`) to `/ts-api/config`.
 - `DOCKER_REGISTRY`, `IMAGE_SUFFIX` (push/versioning)
 - `MCP_USERNAME`, `MCP_PASSWORD` (MCP-only authentication, set in `.env`; username: letters
   only, 5+ characters; password: alphanumeric, 10+ characters with a letter and a digit)
-- `TIME_SERIES_MCP_IMAGE` (optional repository, default
-  `industrial-edge-insights-time-series-mcp`, fixed tag `2026.1.0`)
+- `TIME_SERIES_MCP_SERVER_IMAGE` (MCP image repository, default
+  `intel/ia-time-series-mcp-server`, tagged with `IMAGE_SUFFIX`)

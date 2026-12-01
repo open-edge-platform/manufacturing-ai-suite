@@ -40,7 +40,7 @@ inference steps and flags, and troubleshooting, see the published how-to
 guides — this keeps the full instructions in one place instead of
 duplicated here:
 
-- [Fine-Tune a VLM with Unsloth](https://docs.openedgeplatform.intel.com/2026.2/OEP-articles/how-to-fine-tune-vlm.html) —
+- [Fine-Tune a VLM with Unsloth](https://docs.openedgeplatform.intel.com/2026.3/OEP-articles/how-to-fine-tune-vlm.html) —
   the generic, domain-agnostic flow implemented by `train_qwen.py` and
   `infer_qwen.py`.
 - [Fine-Tune a VLM with Unsloth — Weld Usecase](https://github.com/open-edge-platform/manufacturing-ai-suite/blob/release-2026.3.0/industrial-edge-insights-multimodal/docs/user-guide/how-to-guides/how-to-fine-tune-vlm-weld-usecase.md) —
