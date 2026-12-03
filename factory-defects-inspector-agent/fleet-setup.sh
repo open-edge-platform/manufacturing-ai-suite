@@ -17,7 +17,7 @@ LIST_ONLY=false
 SELECTORS=()
 
 REPO_URL=${REPO_URL:-https://github.com/open-edge-platform/manufacturing-ai-suite}
-REPO_BRANCH=${REPO_BRANCH:-main}
+REPO_BRANCH=${REPO_BRANCH:-release-2026.3.0}
 REMOTE_ROOT=${REMOTE_ROOT:-manufacturing-ai-suite}
 APP_SUBDIR=${APP_SUBDIR:-industrial-edge-insights-multimodal}
 APP_REL="$REMOTE_ROOT/$APP_SUBDIR"
