@@ -23,9 +23,9 @@ services:
       MCP_CONFIG_DIR: /app/config
       TIME_SERIES_API_URL: http://ia-time-series-analytics-microservice:5000
       KAPACITOR_API_URL: http://ia-time-series-analytics-microservice:${KAPACITOR_PORT:-9092}
-      INFLUXDB_URL: http://ia-influxdb:8086
-      INFLUXDB_USERNAME: ${INFLUXDB_USERNAME}
-      INFLUXDB_PASSWORD: ${INFLUXDB_PASSWORD}
+      INFLUXDB3_URL: http://ia-time-series-analytics-microservice:8181
+      INFLUXDB3_AUTH_TOKEN: ${INFLUXDB3_AUTH_TOKEN:-}
+      INFLUXDB_DBNAME: datain
       no_proxy: "ia-time-series-analytics-microservice,127.0.0.1,localhost,${no_proxy}"
       NO_PROXY: "ia-time-series-analytics-microservice,,127.0.0.1,localhost,${no_proxy}"
     volumes:

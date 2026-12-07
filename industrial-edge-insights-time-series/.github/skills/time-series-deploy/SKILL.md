@@ -115,8 +115,8 @@ Relative to `<skill-dir>`:
    and the helper scripts read `.env` from the current directory.
    If no checkout exists, stop and offer the **Clone source code** commands
    from [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).
-2. Confirm `.env` exists and required creds (`INFLUXDB_USERNAME/PASSWORD`,
-   `VISUALIZER_GRAFANA_USER/PASSWORD`) are set — ask the user rather than
+2. Confirm `.env` exists and required creds (`VISUALIZER_GRAFANA_USER/PASSWORD`)
+  are set — ask the user rather than
    inventing values.
    For `MCP=true`, also confirm `MCP_USERNAME` and `MCP_PASSWORD` are set
    in the process environment or local configuration. Never print them.

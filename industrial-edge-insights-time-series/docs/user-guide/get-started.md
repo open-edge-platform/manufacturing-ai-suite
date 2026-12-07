@@ -65,10 +65,11 @@ cd industrial-edge-insights-time-series
 ## Deploy with Docker Compose
 
 1. Update the following fields in `.env`:
-   - `INFLUXDB_USERNAME`
-   - `INFLUXDB_PASSWORD`
    - `VISUALIZER_GRAFANA_USER`
    - `VISUALIZER_GRAFANA_PASSWORD`
+
+  InfluxDB 3 Core authentication uses the admin token managed in
+  `.secrets/admin-token.json`; deployment commands load it automatically.
 
 2. Deploy the sample app, use only one of the following options:
 

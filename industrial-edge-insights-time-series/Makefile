@@ -116,8 +116,8 @@ build_copyleft_sources:
 # Check if multiple particular variables in .env are assigned with values
 .PHONY: check_env_variables
 check_env_variables:
-	@echo "Checking if username/password in .env are matching the rules set..."
-	@variables="INFLUXDB_USERNAME INFLUXDB_PASSWORD VISUALIZER_GRAFANA_USER VISUALIZER_GRAFANA_PASSWORD"; \
+	@echo "Checking if required credentials in .env are assigned and valid..."
+	@variables="VISUALIZER_GRAFANA_USER VISUALIZER_GRAFANA_PASSWORD"; \
 	if [ "$(MCP)" = "true" ]; then variables="$$variables MCP_USERNAME MCP_PASSWORD"; fi; \
 	for variable_name in $$variables; do \
 		if printenv "$$variable_name" >/dev/null 2>&1; then \

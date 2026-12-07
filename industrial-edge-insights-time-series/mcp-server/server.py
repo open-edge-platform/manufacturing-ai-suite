@@ -47,12 +47,12 @@ class Settings:  # pylint: disable=too-many-instance-attributes
 
     username: str
     password: str = field(repr=False)
-    influx_username: str
-    influx_password: str = field(repr=False)
+    influx_token: str = field(repr=False)
     public_url: str
     analytics_url: str = "http://ia-time-series-analytics-microservice:5000"
     kapacitor_url: str = "http://ia-time-series-analytics-microservice:9092"
-    influx_url: str = "http://ia-influxdb:8086"
+    influx_url: str = "http://ia-time-series-analytics-microservice:8181"
+    influx_database: str = "datain"
     config_dir: Path = (
         Path(__file__).resolve().parents[1] / "apps" / APP_NAME / "time-series-analytics-config"
     )
@@ -60,9 +60,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes
     ready_timeout: float = 120
 
     def __post_init__(self):
-        if not all((self.username, self.password, self.influx_username, self.influx_password)):
+        if not all((self.username, self.password, self.influx_token)):
             raise ValueError(
-                "MCP_USERNAME, MCP_PASSWORD, INFLUXDB_USERNAME and INFLUXDB_PASSWORD are required"
+                "MCP_USERNAME, MCP_PASSWORD and INFLUXDB3_AUTH_TOKEN are required"
             )
         if ":" in self.username or len(self.username) > 128 or not 10 <= len(self.password) <= 1024:
             raise ValueError(
@@ -94,8 +94,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes
         return cls(
             username=os.getenv("MCP_USERNAME", ""),
             password=os.getenv("MCP_PASSWORD", ""),
-            influx_username=os.getenv("INFLUXDB_USERNAME", ""),
-            influx_password=os.getenv("INFLUXDB_PASSWORD", ""),
+            influx_token=os.getenv("INFLUXDB3_AUTH_TOKEN", ""),
             public_url=os.getenv("MCP_PUBLIC_URL", "https://127.0.0.1:3000").rstrip("/"),
             analytics_url=os.getenv(
                 "TIME_SERIES_API_URL", "http://ia-time-series-analytics-microservice:5000"
@@ -103,7 +102,10 @@ class Settings:  # pylint: disable=too-many-instance-attributes
             kapacitor_url=os.getenv(
                 "KAPACITOR_API_URL", "http://ia-time-series-analytics-microservice:9092"
             ).rstrip("/"),
-            influx_url=os.getenv("INFLUXDB_URL", "http://ia-influxdb:8086").rstrip("/"),
+            influx_url=os.getenv(
+                "INFLUXDB3_URL", "http://ia-time-series-analytics-microservice:8181"
+            ).rstrip("/"),
+            influx_database=os.getenv("INFLUXDB_DBNAME", "datain"),
             config_dir=Path(os.getenv("MCP_CONFIG_DIR", str(cls.config_dir))),
             mode=mode,
         )
@@ -255,41 +257,29 @@ class Backend:
 
     async def query(self, statements: list[str], window: Window) -> list[list[dict[str, Any]]]:
         """Execute fixed read-only queries and reject InfluxDB error payloads."""
-        try:
-            response = await self.client.get(
-                self.settings.influx_url + "/query",
-                params={
-                    "db": "datain",
-                    "q": ";".join(statements),
-                    "params": json.dumps(window.bindings),
-                },
-                auth=(self.settings.influx_username, self.settings.influx_password),
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except httpx.HTTPError as error:
-            LOGGER.warning("InfluxDB query failed (%s)", type(error).__name__)
-            raise ToolError(
-                "InfluxDB query failed; check database connectivity and credentials"
-            ) from error
-        except ValueError as error:
-            raise ToolError("InfluxDB returned invalid JSON") from error
-        if not isinstance(payload, dict) or payload.get("error"):
-            raise ToolError("InfluxDB rejected the query; check database availability")
-        results = payload.get("results")
-        if not isinstance(results, list) or len(results) != len(statements):
-            raise ToolError("InfluxDB returned an unexpected statement count")
         output = []
-        for result in results:
-            if not isinstance(result, dict) or result.get("error"):
-                raise ToolError("InfluxDB rejected a query; check the application schema")
-            rows = []
-            for series in result.get("series", []):
-                columns = series.get("columns", [])
-                for values in series.get("values", []):
-                    if len(columns) != len(values):
-                        raise ToolError("InfluxDB returned malformed rows")
-                    rows.append({**series.get("tags", {}), **dict(zip(columns, values))})
+        for statement in statements:
+            try:
+                response = await self.client.post(
+                    self.settings.influx_url + "/api/v3/query_influxql",
+                    headers={"Authorization": f"Bearer {self.settings.influx_token}"},
+                    json={
+                        "db": self.settings.influx_database,
+                        "q": statement,
+                        "params": window.bindings,
+                    },
+                )
+                response.raise_for_status()
+                rows = response.json()
+            except httpx.HTTPError as error:
+                LOGGER.warning("InfluxDB query failed (%s)", type(error).__name__)
+                raise ToolError(
+                    "InfluxDB query failed; check database connectivity and token"
+                ) from error
+            except ValueError as error:
+                raise ToolError("InfluxDB returned invalid JSON") from error
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ToolError("InfluxDB returned an unexpected query result")
             output.append(rows)
         return output
 

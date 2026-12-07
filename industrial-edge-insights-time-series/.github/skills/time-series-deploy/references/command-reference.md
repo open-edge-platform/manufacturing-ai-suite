@@ -31,7 +31,7 @@ Use the same flag for deployment, status, teardown, and image publishing.
 
 | Target | Effect |
 |---|---|
-| `check_env_variables` | Validates `INFLUXDB_USERNAME/PASSWORD`, `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters (`INFLUXDB_USERNAME` must not be `admin`). Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
+| `check_env_variables` | Validates `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters. Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
 
 ## Deploy (Docker Compose)
 
