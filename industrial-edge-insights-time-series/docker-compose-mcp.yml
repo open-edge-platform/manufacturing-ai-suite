@@ -34,7 +34,6 @@ services:
       - timeseries_network
     depends_on:
       - ia-time-series-analytics-microservice
-      - ia-influxdb
     healthcheck:
       test:
         - CMD
