@@ -31,7 +31,7 @@ Use the same flag for deployment, status, teardown, and image publishing.
 
 | Target | Effect |
 |---|---|
-| `check_env_variables` | Validates `INFLUXDB_USERNAME/PASSWORD`, `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters (`INFLUXDB_USERNAME` must not be `admin`). Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
+| `check_env_variables` | Validates `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters. Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
 
 ## Deploy (Docker Compose)
 
@@ -56,12 +56,13 @@ and post `config.json` (or `config-batch.json`) to `/ts-api/config`.
   (`generate-telegraf-config.py`). For `up_opcua_ingestion` with >1 stream,
   export `OPCUA_SERVER_PORT_MAPPING=30003-30100` first
   ([Multi-stream ingestion](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/multi-stream-ingestion.html))
-- `ingestion_interval` — simulator ingestion interval (default `"1s"`)
+- `ingestion_interval` — Telegraf ingestion interval (default `"1s"`); this does not set the MQTT publisher rate
+- `publisher_rate` — MQTT only; publisher points per second per source (default `10`)
 - `number_of_data_points_per_stream` — when set, enables
-  `ENABLE_BENCHMARKING=true` and sets `BENCHMARK_TOTAL_PTS`, a per-stream
-  limit in the wind-turbine UDFs (`points_received[stream_src]`); pass the
-  per-stream count unchanged. [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html)
-  currently says to multiply by `num_of_streams`, which conflicts with the code.
+  `ENABLE_BENCHMARKING=true` and sets `BENCHMARK_TOTAL_PTS`, a per-source
+  limit enforced by MQTT publishers and the wind-turbine UDFs; pass the
+  per-source count unchanged. Capped publishers remain idle to avoid replay.
+  [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html)
 - `batch` — append as a second goal (e.g.
   `make up_mqtt_ingestion batch app=wind-turbine-anomaly-detection`) to use
   `config-batch.json` instead of `config.json` for the TSAM config, and swap

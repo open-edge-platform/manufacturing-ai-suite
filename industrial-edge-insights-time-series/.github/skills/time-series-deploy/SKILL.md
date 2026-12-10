@@ -115,8 +115,8 @@ Relative to `<skill-dir>`:
    and the helper scripts read `.env` from the current directory.
    If no checkout exists, stop and offer the **Clone source code** commands
    from [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).
-2. Confirm `.env` exists and required creds (`INFLUXDB_USERNAME/PASSWORD`,
-   `VISUALIZER_GRAFANA_USER/PASSWORD`) are set — ask the user rather than
+2. Confirm `.env` exists and required creds (`VISUALIZER_GRAFANA_USER/PASSWORD`)
+  are set — ask the user rather than
    inventing values.
    For `MCP=true`, also confirm `MCP_USERNAME` and `MCP_PASSWORD` are set
    in the process environment or local configuration. Never print them.
@@ -148,8 +148,10 @@ Relative to `<skill-dir>`:
   `wind-turbine-anomaly-detection`) — see [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).
 - Optional `num_of_streams=N` (>1 regenerates a multi-stream Telegraf config
   via a Python venv + `generate-telegraf-config.py`) and
-  `ingestion_interval` — see
+  `ingestion_interval` (Telegraf interval) — see
   [Multi-stream ingestion](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/multi-stream-ingestion.html).
+- Optional `publisher_rate=N` sets the MQTT publisher rate per source in
+  points/second (default `10`); it is independent of `ingestion_interval`.
 - Optional `number_of_data_points_per_stream` (enables benchmarking) — see
   [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html).
 - Optional `batch` goal appended to the ingestion target to use
@@ -176,13 +178,10 @@ stopping at the first failing check. Known doc-only prerequisites:
   `export OPCUA_SERVER_PORT_MAPPING=30003-30100` in the same shell before
   `make` (multi-stream doc). Without it, `docker-compose.yml` maps a single
   host port (`30003`) and the scaled OPC-UA servers collide.
-- **Benchmarking**: `number_of_data_points_per_stream` is forwarded as
-  `BENCHMARK_TOTAL_PTS`, which the wind-turbine UDFs apply **per stream**
-  (counted per `source`). For *N points per stream* pass `N` unchanged; the
-  total processed is `N * num_of_streams`. The benchmarking doc's advice to
-  pass `N * num_of_streams` conflicts with the UDF code — follow the code and
-  mention the discrepancy in your report. For `batch`, confirm the app
-  package has batch UDF artifacts.
+- **Benchmarking**: `number_of_data_points_per_stream` sets a per-source
+  publisher and wind-turbine UDF limit. Pass *N* unchanged for N points from
+  each source; capped MQTT publishers remain idle rather than replaying their
+  CSV. For `batch`, confirm the app package has batch UDF artifacts.
 - **System metrics** (`INCLUDE=validation`): Telegraf runs as `root`; only
   verified for `wind-turbine-anomaly-detection` (system-metrics doc).
 - **UDF on GPU**: after deployment, follow **Running User Defined

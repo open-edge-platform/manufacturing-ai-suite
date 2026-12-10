@@ -65,10 +65,11 @@ cd industrial-edge-insights-time-series
 ## Deploy with Docker Compose
 
 1. Update the following fields in `.env`:
-   - `INFLUXDB_USERNAME`
-   - `INFLUXDB_PASSWORD`
    - `VISUALIZER_GRAFANA_USER`
    - `VISUALIZER_GRAFANA_PASSWORD`
+
+  InfluxDB 3 Core authentication uses the admin token managed in
+  `.secrets/admin-token.json`; deployment commands load it automatically.
 
 2. Deploy the sample app, use only one of the following options:
 
@@ -128,29 +129,24 @@ curl -k -X 'POST' \
 :::{tab-item}hide_directive--> **Wind Turbine Anomaly Detection**
 <!--hide_directive:sync: tab1hide_directive-->
 
-1. Get into the InfluxDB* container:
+1. From the `industrial-edge-insights-time-series` directory, enter the analytics container:
 
-   ``` bash
-    docker exec -it ia-influxdb bash
+   ```bash
+   INFLUXDB3_AUTH_TOKEN="$(jq -r '.token' .secrets/admin-token.json)" \
+     docker exec -it -e INFLUXDB3_AUTH_TOKEN \
+    ia-time-series-analytics-microservice bash
    ```
 
-2. Run the following commands to see the data in InfluxDB*:
+   In the container, set the database and list its tables (measurements):
 
-   > [!NOTE]
-   > Please ignore the error message `There was an error writing history file: open /.influx_history: read-only file system` happening in the InfluxDB shell.
-   > This does not affect any functionality while working with the InfluxDB commands
-
-   ``` bash
-   # For below command, the INFLUXDB_USERNAME and INFLUXDB_PASSWORD needs to be fetched from `.env` file
-   influx -username <username> -password <passwd>
-   use datain # database access
-   show measurements
-   # Run below query to check and output measurement processed
-   # by Time Series Analytics microservice
-   select * from "wind-turbine-anomaly-data"
+   ```bash
+   export INFLUXDB3_DATABASE_NAME=datain
+   influxdb3 query 'SHOW TABLES'
+   influxdb3 query 'SELECT * FROM "wind-turbine-anomaly-data"'
+   exit
    ```
 
-3. To check the output in Grafana:
+2. To check the output in Grafana:
 
    - Use link `https://localhost:3000/` to launch Grafana from browser (preferably Chrome browser)
 
