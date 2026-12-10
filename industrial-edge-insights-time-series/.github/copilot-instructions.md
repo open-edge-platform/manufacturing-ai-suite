@@ -27,7 +27,7 @@ support additional sample apps under `apps/` in the future (today only
 
 | Mode | Make target | Notes |
 |------|-------------|-------|
-| MQTT ingestion | `make up_mqtt_ingestion app=<name>` | `TELEGRAF_INPUT_PLUGIN=mqtt_consumer`; scales `ia-mqtt-publisher` to `num_of_streams` |
+| MQTT ingestion | `make up_mqtt_ingestion app=<name>` | `TELEGRAF_INPUT_PLUGIN=mqtt_consumer`; scales `ia-mqtt-publisher` to `num_of_streams`; optional `publisher_rate` sets points/sec/source (default 10) |
 | OPC-UA ingestion | `make up_opcua_ingestion app=<name>` | `TELEGRAF_INPUT_PLUGIN=opcua`; scales `ia-opcua-server` to `num_of_streams` |
 | Batch | append `batch` goal, e.g. `make up_mqtt_ingestion batch app=<name>` | Uses `config-batch.json` instead of `config.json` for the Time-Series Analytics Microservice |
 | Validation | add `INCLUDE=validation`, e.g. `make up_mqtt_ingestion INCLUDE=validation` | Adds `docker-compose-validation.override.yml` (system-metrics dashboard + extra Telegraf inputs); ignores `num_of_streams` instance scaling |

@@ -14,8 +14,23 @@ from sklearnex import config_context, patch_sklearn
 patch_sklearn()
 
 MODEL_CACHE = {}
+POINTS_RECEIVED = {}
 INPUT_TABLE = "wind-turbine-data"
 OUTPUT_TABLE = "wind-turbine-anomaly-data"
+
+
+class _BatchLines:
+    def __init__(self, line_builders):
+        self._line_builders = list(line_builders)
+        self._built = None
+
+    def build(self):
+        if self._built is None:
+            lines = [str(line.build()) for line in self._line_builders]
+            if not lines:
+                raise ValueError("Cannot build an empty line protocol batch")
+            self._built = "\n".join(lines)
+        return self._built
 
 
 def _load_model(args):
@@ -101,9 +116,17 @@ def _process_rows(influxdb3_local, rows, args):
     if not rows:
         return
 
+    benchmark_total_pts = int((args or {}).get("benchmark_total_pts", 0))
     eligible = []
     point_info = []
     for row in rows:
+        if benchmark_total_pts > 0:
+            source = row.get("source")
+            source_points = POINTS_RECEIVED.get(source, 0)
+            if source_points >= benchmark_total_pts:
+                continue
+            POINTS_RECEIVED[source] = source_points + 1
+
         wind_speed = row.get("wind_speed")
         actual_power = row.get("grid_active_power")
         analytic = wind_speed is not None and actual_power is not None
@@ -125,6 +148,7 @@ def _process_rows(influxdb3_local, rows, args):
 
     prediction_index = 0
     alert_messages = []
+    output_lines = []
     for row, analytic, should_predict in point_info:
         point_start_ns = time.time_ns()
         anomaly_status = 0.0
@@ -155,13 +179,16 @@ def _process_rows(influxdb3_local, rows, args):
             result.time_ns(int(row["time"]))
         if predicted_power is not None:
             result.float64_field("poc_predicted_power", float(predicted_power))
-        influxdb3_local.write(result)
+        output_lines.append(result)
         if anomaly_status > 0:
             alert_messages.append(
                 f"Anomaly detected for wind speed: {row.get('wind_speed')} "
                 f"Grid Active Power: {row.get('grid_active_power')} "
                 f"Anomaly Status: {anomaly_status}"
             )
+
+    if output_lines:
+        influxdb3_local.write_sync(_BatchLines(output_lines), no_sync=True)
 
     _publish_alerts(influxdb3_local, args, alert_messages)
 

@@ -32,6 +32,11 @@ ifeq ($(origin ingestion_interval), undefined)
 ingestion_interval := "1s"
 endif
 
+ifeq ($(origin publisher_rate), undefined)
+publisher_rate := 10
+endif
+
+export PUBLISHER_SAMPLING_RATE=$(publisher_rate)
 export SAMPLE_APP
 
 # Use batch config only when `make batch` is invoked.
@@ -398,7 +403,7 @@ help:
 	@echo "  make build_copyleft_sources       - Build all Docker images including copyleft licensed sources"
 	@echo "      Optional: INCLUDE=validation"
 	@echo "  make up_mqtt_ingestion            - Start Docker containers using MQTT ingestion"
-	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"
+	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval, publisher_rate (default: 10 points/sec/source)"
 	@echo "      Example: make up_mqtt_ingestion app=wind-turbine-anomaly-detection num_of_streams=2"
 	@echo "  make up_opcua_ingestion           - Start Docker containers using OPC UA ingestion"
 	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"

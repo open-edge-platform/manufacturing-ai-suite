@@ -8,12 +8,13 @@ To enable benchmarking:
 
 1. Set `number_of_data_points_per_stream=<NUM_POINTS>` in the `make` command.
 2. This enables benchmarking mode for Docker Compose by setting `ENABLE_BENCHMARKING=true`.
-3. `number_of_data_points_per_stream` is forwarded to TSAM as `BENCHMARK_TOTAL_PTS` (it is not automatically multiplied by `num_of_streams`). If you want *N points per stream* with `num_of_streams` streams, pass `number_of_data_points_per_stream=<N * num_of_streams>`.
+3. `number_of_data_points_per_stream` is a per-source limit. Each MQTT publisher stops after sending that many points, and the wind-turbine UDF independently enforces the same per-source cap. With `num_of_streams` sources, the expected total is up to `NUM_POINTS * num_of_streams`; pass `NUM_POINTS` unchanged. Capped publishers remain idle so the container restart policy does not replay the CSV.
 
 ## Parameter Reference
 
 - `num_of_streams=<NUMBER_OF_STREAMS>`: Number of parallel ingestion streams.
-- `number_of_data_points_per_stream=<NUM_POINTS>`: Number of points ingested per stream.
+- `number_of_data_points_per_stream=<NUM_POINTS>`: Maximum number of points sent and processed per source.
+- `publisher_rate=<POINTS_PER_SECOND>`: MQTT publisher rate per source (default `10`). Lower it to reduce offered load; `ingestion_interval` configures Telegraf and is separate.
 
 > [!NOTE]
 > If `num_of_streams` is not set, the default value is `1`.
