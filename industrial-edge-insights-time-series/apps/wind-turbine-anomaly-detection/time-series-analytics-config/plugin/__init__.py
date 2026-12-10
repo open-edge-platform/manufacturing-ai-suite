@@ -200,8 +200,10 @@ def process_writes(influxdb3_local, table_batches, args=None):
 
 
 def process_scheduled_call(influxdb3_local, schedule_time, args=None):
-    window_start = (schedule_time - timedelta(minutes=3)).strftime("%Y-%m-%d %H:%M:%S")
-    window_end = schedule_time.strftime("%Y-%m-%d %H:%M:%S")
+    window_end = schedule_time - timedelta(minutes=3)
+    window_start = window_end - timedelta(minutes=3)
+    window_start = window_start.strftime("%Y-%m-%d %H:%M:%S")
+    window_end = window_end.strftime("%Y-%m-%d %H:%M:%S")
     rows = influxdb3_local.query(
         f'SELECT * FROM "{INPUT_TABLE}" '
         f"WHERE time >= '{window_start}'::TIMESTAMP "
