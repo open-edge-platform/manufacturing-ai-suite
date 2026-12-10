@@ -155,7 +155,7 @@ curl -k -X 'POST' \
 
    - Login to the Grafana with values set for `VISUALIZER_GRAFANA_USER` and `VISUALIZER_GRAFANA_PASSWORD`
      in `.env` file.
-
+     
      ![Grafana login](./_assets/login_wt.png)
 
    - After login, click on Dashboard
