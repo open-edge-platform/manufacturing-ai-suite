@@ -71,6 +71,9 @@ CONTAINERS = {
     },
     "seaweedfs_s3": {
         "name": "seaweedfs-s3"
+    },
+    "mcp_server": {
+        "name": "time-series-mcp-server"
     }
 }
 
@@ -128,6 +131,13 @@ WIND_TURBINE_CONFIG_POST_POST_STABILIZE = 45  # Settle time after POSTing /ts-ap
 WIND_TURBINE_OPCUA_ALERT_SETTLE = 360         # Max time to wait for OPC UA alerts after restart when polling logs
 # Required for OPC-UA multi-stream so each scaled OPC-UA server container binds to a unique host port
 WIND_TURBINE_OPCUA_PORT_MAPPING = "30003-30100"
+
+# Time Series Analytics (TSAM) log lines written when the MCP start_pipeline / stop_pipeline tools run
+MCP_PIPELINE_TSAM_START_LOG = "Kapacitor Tasks Enabled Successfully"
+MCP_PIPELINE_TSAM_STOP_LOG = "Stopping Kapacitor tasks:"
+# Upper bounds for polled waits; each wait returns as soon as its condition is met
+MCP_SERVER_HEALTHY_TIMEOUT = int(os.getenv("MCP_SERVER_HEALTHY_TIMEOUT", "120"))  # seconds for the MCP server healthcheck
+MCP_ANALYTICS_OUTPUT_TIMEOUT = int(os.getenv("MCP_ANALYTICS_OUTPUT_TIMEOUT", "240"))  # seconds for processed points after start_pipeline
 
 # Multimodal wait durations (in seconds) to avoid hard-coded sleeps in tests
 MULTIMODAL_WAIT_FOR_VISION_DATA = 60
@@ -210,10 +220,30 @@ SAMPLE_APPS_CONFIG = {
             CONTAINERS["dlstreamer"]["name"],
             CONTAINERS["mediamtx"]["name"],
             CONTAINERS["coturn"]["name"],
-            CONTAINERS["nginx_proxy"]["name"]
+            CONTAINERS["nginx_proxy"]["name"],
+            # Long-running SeaweedFS services (the one-shot seaweedfs-volumes-init is excluded)
+            CONTAINERS["seaweedfs_master"]["name"],
+            CONTAINERS["seaweedfs_volume"]["name"],
+            CONTAINERS["seaweedfs_filer"]["name"],
+            CONTAINERS["seaweedfs_s3"]["name"]
         ]
     }
 }
+# Additional containers started by `make up_vllm` (on top of the base multimodal list)
+MULTIMODAL_VLLM_EXTRA_CONTAINERS = [
+    "vllm-server",
+    "multimodal-agentic-ui",
+]
+# Additional containers started by `make up_agentic` (on top of the vLLM list)
+MULTIMODAL_AGENTIC_EXTRA_CONTAINERS = [
+    "apm-agent",
+    "apm-llm",
+    "apm-model-download",
+    "apm-metrics",
+    "apm-prometheus",
+]
+MULTIMODAL_HEALTH_TIMEOUT_PER_CONTAINER = int(os.getenv("MULTIMODAL_HEALTH_TIMEOUT_PER_CONTAINER", "60"))  # seconds; total wait scales with stack size, raise on slow systems
+
 # Alert configurations from main branch
 MQTT_ALERT =  {
                     "mqtt_broker_host": "ia-mqtt-broker",
