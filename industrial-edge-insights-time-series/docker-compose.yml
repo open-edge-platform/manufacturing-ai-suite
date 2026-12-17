@@ -41,7 +41,6 @@ services:
     - ./configs/telegraf/entrypoint.sh:/entrypoint.sh
     - "./apps/${SAMPLE_APP}/telegraf-config/:/etc/telegraf"
     - ./certs/ca_certificate.pem:/run/secrets/ca_certificate.pem:ro
-    - ./certs/ca_certificate.pem:/run/secrets/ca_certificate.pem:ro
 
   ia-influxdb3-data-init:
     image: ${DOCKER_REGISTRY}${TIME_SERIES_ANALYTICS_IMAGE}:${IMAGE_SUFFIX:-latest}${WEEKLY_BUILD_DATE:+-${WEEKLY_BUILD_DATE}}${WEEKLY_BUILD_DATE:+-weekly}
