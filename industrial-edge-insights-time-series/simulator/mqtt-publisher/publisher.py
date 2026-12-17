@@ -70,19 +70,12 @@ def parse_args():
     return a_p.parse_args()
 
 
-def _benchmark_point_limit():
-    if os.getenv("ENABLE_BENCHMARKING", "false").lower() != "true":
-        return 0
-    return int(os.getenv("BENCHMARK_TOTAL_PTS", "0"))
-
-
 def _wait_for_stop():
     while True:
         time.sleep(1)
 
 
-def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-data",
-               max_points_per_source=0):
+def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-data"):
     """
     Stream CSV files from a folder
     """
@@ -99,7 +92,6 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
     if not csv_files:
         print(f"No CSV files found in folder: {folder_name}")
         return
-    published_count = 0
     while True:
         for filename in csv_files:
             print(f"Processing file: {filename}")
@@ -125,8 +117,6 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
 
             for chunk in pd.read_csv(filename, chunksize=chunk_size):
                 for _, row in chunk.iterrows():
-                    if max_points_per_source > 0 and published_count >= max_points_per_source:
-                        break
                     if subsample > 1 and (row_served % subsample) != 0:
                         row_served += 1
                         continue
@@ -138,19 +128,10 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
                             or IndexError: {IndexError}")
                         continue
                     row_served += 1
-                    published_count += 1
                     time.sleep(next(tick))
-                if max_points_per_source > 0 and published_count >= max_points_per_source:
-                    break
             print(f'{filename} Done! {row_served} rows served in {time.time() - start_time:.2f} \
                     seconds')
-            if max_points_per_source > 0 and published_count >= max_points_per_source:
-                break
         print(f"All files in folder {folder_name} have been processed.")
-
-        if max_points_per_source > 0 and published_count >= max_points_per_source:
-            print(f"Benchmark point limit reached ({published_count}); publisher is idle.")
-            _wait_for_stop()
 
         if continuous_simulator_ingestion == "false":
             break
@@ -295,8 +276,7 @@ def main():
                        topic,
                        args.subsample,
                        args.sampling_rate,
-                       csv_file_path,
-                       _benchmark_point_limit())
+                       csv_file_path)
 
         else:
             if not updated_topics:
