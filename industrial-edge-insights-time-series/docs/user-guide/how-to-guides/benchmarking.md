@@ -14,7 +14,6 @@ To enable benchmarking:
 
 - `num_of_streams=<NUMBER_OF_STREAMS>`: Number of parallel ingestion streams.
 - `number_of_data_points_per_stream=<NUM_POINTS>`: Maximum number of points sent and processed per source.
-- `publisher_rate=<POINTS_PER_SECOND>`: MQTT publisher rate per source (default `10`). Lower it to reduce offered load; `ingestion_interval` configures Telegraf and is separate.
 
 > [!NOTE]
 > If `num_of_streams` is not set, the default value is `1`.

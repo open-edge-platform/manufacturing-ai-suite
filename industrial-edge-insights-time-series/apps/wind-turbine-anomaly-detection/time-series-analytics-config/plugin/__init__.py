@@ -68,7 +68,7 @@ def _publish_alerts(influxdb3_local, args, messages):
     if not messages or not args:
         return
     for message in messages:
-        influxdb3_local.info("ALERT alerts/wind_turbine", message)
+        influxdb3_local.info("Anomaly detected", message)
     if args.get("mqtt_host"):
         client = None
         try:
@@ -87,8 +87,15 @@ def _publish_alerts(influxdb3_local, args, messages):
                 )
                 for message in messages
             ]
-            for publish_result in pending:
+            for publish_result, message in zip(pending, messages):
+                if publish_result.rc != mqtt.MQTT_ERR_SUCCESS:
+                    raise RuntimeError("MQTT publication failed")
                 publish_result.wait_for_publish(timeout=5)
+                if not publish_result.is_published():
+                    raise TimeoutError("MQTT publication did not complete")
+                influxdb3_local.info(
+                    "ALERT " + args.get("mqtt_topic", "alerts/wind_turbine"), message
+                )
         except Exception as error:
             influxdb3_local.warn("Unable to publish Wind Turbine MQTT alert:", error)
         finally:

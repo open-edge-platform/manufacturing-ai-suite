@@ -280,7 +280,7 @@ def fetch_docker_credentials(credential_type):
     """
     try:
         if credential_type == "influxdb":
-            token_path = os.path.join(constants.EDGE_AI_SUITES_DIR, ".secrets", "admin-token.json")
+            env_path = token_path = os.path.join(constants.EDGE_AI_SUITES_DIR, ".secrets", "admin-token.json")
             with open(token_path, "r", encoding="utf-8") as token_file:
                 token = json.load(token_file).get("token")
             if not token:

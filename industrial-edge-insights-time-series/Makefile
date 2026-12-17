@@ -32,11 +32,6 @@ ifeq ($(origin ingestion_interval), undefined)
 ingestion_interval := "1s"
 endif
 
-ifeq ($(origin publisher_rate), undefined)
-publisher_rate := 10
-endif
-
-export PUBLISHER_SAMPLING_RATE=$(publisher_rate)
 export SAMPLE_APP
 
 # Use batch config only when `make batch` is invoked.
@@ -298,8 +293,10 @@ endef
 up_mqtt_ingestion: check_env_variables prepare_influxdb3_token down
 	$(call multi_stream_check,mqtt)
 	@$(start_core_services)
-	@$(upload_tar_file)
-	@$(wait_for_core_trigger)
+	ifneq ($(MCP),true)
+		@$(upload_tar_file)
+		@$(wait_for_core_trigger)
+	endif
 	@export TELEGRAF_INPUT_PLUGIN=$$(if [ $(INCLUDE) = 'validation' ]; then echo "mqtt_consumer:net:cpu:disk:docker:diskio:kernel:mem:processes:swap:system"; else echo "mqtt_consumer"; fi); \
 	export INFLUXDB3_AUTH_TOKEN=$$(jq -r '.token' "$(INFLUXDB3_ADMIN_TOKEN_FILE)"); \
 	if [ $(num_of_streams) -gt 1 ]; then export TELEGRAF_CONFIG_PATH=/etc/telegraf/Telegraf_multi_stream.conf; fi; \
@@ -325,8 +322,10 @@ endif
 up_opcua_ingestion: check_env_variables prepare_influxdb3_token down
 	$(call multi_stream_check,opcua)
 	@$(start_core_services)
-	@$(upload_tar_file)
-	@$(wait_for_core_trigger)
+	ifneq ($(MCP),true)
+		@$(upload_tar_file)
+		@$(wait_for_core_trigger)
+	endif
 	@export TELEGRAF_INPUT_PLUGIN=$$(if [ $(INCLUDE) = 'validation' ]; then echo "opcua:net:cpu:disk:docker:diskio:kernel:mem:processes:swap:system"; else echo "opcua"; fi); \
 	export INFLUXDB3_AUTH_TOKEN=$$(jq -r '.token' "$(INFLUXDB3_ADMIN_TOKEN_FILE)"); \
 	if [ $(num_of_streams) -gt 1 ]; then export TELEGRAF_CONFIG_PATH=/etc/telegraf/Telegraf_multi_stream.conf; fi; \
@@ -403,7 +402,7 @@ help:
 	@echo "  make build_copyleft_sources       - Build all Docker images including copyleft licensed sources"
 	@echo "      Optional: INCLUDE=validation"
 	@echo "  make up_mqtt_ingestion            - Start Docker containers using MQTT ingestion"
-	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval, publisher_rate (default: 10 points/sec/source)"
+	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"
 	@echo "      Example: make up_mqtt_ingestion app=wind-turbine-anomaly-detection num_of_streams=2"
 	@echo "  make up_opcua_ingestion           - Start Docker containers using OPC UA ingestion"
 	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"

@@ -56,8 +56,7 @@ and post `config.json` (or `config-batch.json`) to `/ts-api/config`.
   (`generate-telegraf-config.py`). For `up_opcua_ingestion` with >1 stream,
   export `OPCUA_SERVER_PORT_MAPPING=30003-30100` first
   ([Multi-stream ingestion](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/multi-stream-ingestion.html))
-- `ingestion_interval` — Telegraf ingestion interval (default `"1s"`); this does not set the MQTT publisher rate
-- `publisher_rate` — MQTT only; publisher points per second per source (default `10`)
+- `ingestion_interval` — Telegraf ingestion interval (default `"1s"`)
 - `number_of_data_points_per_stream` — when set, enables
   `ENABLE_BENCHMARKING=true` and sets `BENCHMARK_TOTAL_PTS`, a per-source
   limit enforced by MQTT publishers and the wind-turbine UDFs; pass the

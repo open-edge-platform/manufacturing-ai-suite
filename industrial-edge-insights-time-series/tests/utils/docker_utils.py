@@ -1352,7 +1352,7 @@ def upload_plugin_package(sample_app=constants.WIND_SAMPLE_APP):
     import tarfile as _tarfile
     import tempfile as _tempfile
 
-    upload_endpoint = "https://localhost:3000/ts-api/plugin/package"
+    upload_endpoint = f"https://{HOST_IP}:3000/ts-api/plugin/package"
 
     success, original_dir = check_and_set_working_directory(return_original=True)
     if not success:

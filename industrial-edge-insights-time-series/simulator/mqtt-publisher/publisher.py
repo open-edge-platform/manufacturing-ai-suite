@@ -58,9 +58,7 @@ def parse_args():
                      help='folder containing json file(s) to publish'
                      'to MQTT broker')
     a_p.add_argument('--subsample', default=SUBSAMPLE, type=float)
-    a_p.add_argument('--sampling_rate',
-                     default=float(os.getenv('PUBLISHER_SAMPLING_RATE', SAMPLING_RATE)),
-                     type=float,
+    a_p.add_argument('--sampling_rate', default=SAMPLING_RATE, type=float,
                      help='Data Sampling Rate')
     a_p.add_argument('--streams', default=1, type=int,
                      help='Number of MQTT streams to send.'

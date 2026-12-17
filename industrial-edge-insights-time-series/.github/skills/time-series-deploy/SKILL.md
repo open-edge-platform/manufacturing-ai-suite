@@ -150,8 +150,6 @@ Relative to `<skill-dir>`:
   via a Python venv + `generate-telegraf-config.py`) and
   `ingestion_interval` (Telegraf interval) — see
   [Multi-stream ingestion](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/multi-stream-ingestion.html).
-- Optional `publisher_rate=N` sets the MQTT publisher rate per source in
-  points/second (default `10`); it is independent of `ingestion_interval`.
 - Optional `number_of_data_points_per_stream` (enables benchmarking) — see
   [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html).
 - Optional `batch` goal appended to the ingestion target to use
