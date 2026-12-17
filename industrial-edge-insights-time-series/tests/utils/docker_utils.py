@@ -2081,7 +2081,7 @@ def execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["n
 
         # Step 3: Query measurements through the Core SQL CLI.
         if measurement:
-            verify_tables = [measurement.replace("_", "-")]
+            verify_tables = [common_utils.validate_influx_measurement(measurement.replace("_", "-"))]
         else:
             verify_tables = [constants.WIND_TURBINE_INGESTED_TOPIC, constants.WIND_TURBINE_ANALYTICS_TOPIC]
         responses = []

@@ -89,6 +89,7 @@ $(shell chmod 600 .env)
 .PHONY: prepare_influxdb3_token
 prepare_influxdb3_token:
 	@set -eu; \
+	command -v jq >/dev/null 2>&1 || { echo "Error: jq is required for deployment. Install it with your system package manager." >&2; exit 1; }; \
 	image=$$($(DOCKER_COMPOSE) config --format json 2>/dev/null | jq -r '.services["ia-time-series-analytics-microservice"].image'); \
 	mkdir -p .secrets; \
 	chmod 700 .secrets; \
@@ -232,7 +233,7 @@ trigger_name=$$(jq -r '.plugin.name' "$(CURDIR)/apps/$(SAMPLE_APP)/time-series-a
 echo "Waiting for InfluxDB 3 Core trigger $$trigger_name..."; \
 token=$$(jq -r '.token' "$(INFLUXDB3_ADMIN_TOKEN_FILE)"); \
 retry=0; \
-until docker exec ia-time-series-analytics-microservice influxdb3 query --token "$$token" --database datain --format json \
+until INFLUXDB3_AUTH_TOKEN="$$token" docker exec -e INFLUXDB3_AUTH_TOKEN ia-time-series-analytics-microservice influxdb3 query --database datain --format json \
 	'SELECT trigger_name, disabled FROM "system"."processing_engine_triggers"' 2>/dev/null | \
 	jq -e --arg name "$$trigger_name" 'any(.[]; .trigger_name == $$name and .disabled == false)' >/dev/null; do \
 	retry=$$((retry + 1)); \

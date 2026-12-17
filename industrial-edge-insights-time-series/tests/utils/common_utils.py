@@ -303,7 +303,7 @@ def check_logs_for_alerts(resource_name, input_type, resource_type="container", 
     # Core logs alert delivery from the Processing Engine plugin.
     alert_patterns = {
         "mqtt": "alerts/wind_turbine",  # Simplified to match topic in logs
-        "opcua": "ALERT sent to OPC UA server",
+        "opcua": "alert sent to opc ua server",
         "mqtt_weld": "alerts/weld_defects"  # Simplified to match topic in logs
     }
     
