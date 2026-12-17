@@ -1,6 +1,6 @@
 numpy
-scikit-learn==1.9.1
-scikit-learn-intelex==2026.1.0
-scikit-learn-intelex-gpu==2026.1.0
-dpctl==0.22.1
+scikit-learn==1.10.0
+scikit-learn-intelex==2026.3.0
+scikit-learn-intelex-gpu==2026.3.0
+dpctl==0.23.0
 paho-mqtt

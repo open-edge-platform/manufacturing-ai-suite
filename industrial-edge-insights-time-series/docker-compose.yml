@@ -90,7 +90,6 @@ services:
     - vol_influxdb3_data:/var/lib/influxdb3/data
     - ${INFLUXDB3_ADMIN_TOKEN_FILE:-./.secrets/admin-token.json}:/run/secrets/admin-token:ro
     - ./certs/ca_certificate.pem:/run/secrets/ca_certificate.pem:ro
-    - ./certs/ca_certificate.pem:/run/secrets/ca_certificate.pem:ro
     - ${DRI_MOUNT_PATH:-/dev/null}:/dev/dri:ro
     - "/run/udev:/run/udev:ro"
     group_add:
