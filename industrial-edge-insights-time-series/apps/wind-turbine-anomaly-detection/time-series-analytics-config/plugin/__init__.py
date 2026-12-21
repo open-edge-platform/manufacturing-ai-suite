@@ -3,6 +3,7 @@
 
 import math
 import json
+import logging
 import pickle # nosec B403 - loads trusted model file from operator-configured MODEL_PATH, not untrusted input
 import time
 from datetime import timedelta
@@ -11,6 +12,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 from sklearnex import config_context, patch_sklearn
 
+logging.getLogger("sklearnex").setLevel(logging.INFO)
 patch_sklearn()
 
 MODEL_CACHE = {}
