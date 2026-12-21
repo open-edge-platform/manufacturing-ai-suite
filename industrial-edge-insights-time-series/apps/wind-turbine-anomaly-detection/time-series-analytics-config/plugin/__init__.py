@@ -3,7 +3,7 @@
 
 import math
 import json
-import pickle
+import pickle # nosec B403 - loads trusted model file from operator-configured MODEL_PATH, not untrusted input
 import time
 from datetime import timedelta
 from urllib.request import Request, urlopen
@@ -39,7 +39,7 @@ def _load_model(args):
         raise ValueError("model_path is required in trigger arguments")
     if model_path not in MODEL_CACHE:
         with open(model_path, "rb") as model_file:
-            MODEL_CACHE[model_path] = pickle.load(model_file)
+            MODEL_CACHE[model_path] = pickle.load(model_file)  # nosec B301 - trusted model artifact from operator-configured MODEL_PATH
     return MODEL_CACHE[model_path]
 
 
@@ -105,13 +105,16 @@ def _publish_alerts(influxdb3_local, args, messages):
     if args.get("opcua_url"):
         for message in messages:
             try:
+                from urllib.parse import urlsplit
+                if urlsplit(args["opcua_url"]).scheme.lower() not in ("http", "https"):
+                    raise ValueError("OPC UA alert URL must use HTTP or HTTPS")
                 request = Request(
                     args["opcua_url"],
                     data=json.dumps({"alert": message}).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urlopen(request, timeout=5) as response:
+                with urlopen(request, timeout=5) as response: # nosec B310 - URL scheme is validated as HTTP or HTTPS
                     if response.status >= 400:
                         raise RuntimeError(f"OPC UA alert API returned HTTP {response.status}")
                 influxdb3_local.info("ALERT sent to OPC UA server:", message)
@@ -146,8 +149,15 @@ def _process_rows(influxdb3_local, rows, args):
     inference_ns_per_point = 0
     if eligible:
         inference_start_ns = time.time_ns()
+        device = (args or {}).get("device", "auto")
+        if isinstance(device, str):
+            device = device.strip().lower()
+            if device == "gpu":
+                import dpctl
+
+                device = dpctl.SyclQueue("gpu")
         with config_context(
-            target_offload=(args or {}).get("device", "auto"),
+            target_offload=device,
             allow_fallback_to_host=True,
         ):
             predictions = _load_model(args).predict(np.asarray(eligible, dtype=np.float32))

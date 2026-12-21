@@ -870,16 +870,17 @@ def check_influxdb_data(measurement, database="datain", container_name=constants
             token = json.load(token_file)["token"]
 
         query_cmd = [
-            "docker", "exec", container_name,
-            "influxdb3", "query", "--token", token, "--database", database,
-            "--format", "json", f'SELECT COUNT(*) AS count FROM "{measurement}"'
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", database,
+             "--format", "json", f'SELECT COUNT(*) AS count FROM "{validate_influx_measurement(measurement)}"'  # nosec B608 - measurement is validated
         ]
         
         result = exec_command(
             query_cmd,
             capture_output=True,
             text=True,
-            timeout=timeout
+            timeout=timeout,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": token},
         )
         
         if result.returncode == 0:

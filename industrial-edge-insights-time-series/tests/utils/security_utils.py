@@ -340,11 +340,12 @@ def influxdb_login_docker(container_name=constants.CONTAINERS["influxdb"]["name"
         
         result = common_utils.exec_command(
             [
-                "docker", "exec", container_name,
-                "influxdb3", "query", "--token", influxdb_password,
+                "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+                "influxdb3", "query",
                 "--database", "datain", 'SELECT COUNT(*) FROM "wind-turbine-data"'
             ],
-            capture_output=True, text=True
+            capture_output=True, text=True,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": influxdb_password},
         )
         response = result.stdout.strip()
         error_output = result.stderr.strip()

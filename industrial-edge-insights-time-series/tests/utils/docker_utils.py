@@ -2087,10 +2087,11 @@ def execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["n
         responses = []
         for table in verify_tables:
             result = common_utils.exec_command(
-                ["docker", "exec", container_name, "influxdb3", "query",
-                 "--token", influxdb_password, "--database", "datain",
+                ["docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+                 "influxdb3", "query", "--database", "datain",
                  f'SELECT * FROM "{table}" LIMIT 5'],
                 capture_output=True, text=True,
+                env={**os.environ, "INFLUXDB3_AUTH_TOKEN": influxdb_password},
             )
             if result.returncode != 0:
                 logger.error("Core query failed: %s", result.stderr)
@@ -2140,12 +2141,17 @@ def verify_influxdb_retention_docker(response=None, container_name=constants.CON
         # Step 3: Execute InfluxDB query to get the earliest time value
         influx_execute = f"SELECT time, wind_speed FROM \"{constants.WIND_TURBINE_INGESTED_TOPIC}\" ORDER BY time ASC LIMIT 1"  # nosec B608 - measurement is a constant
         exec_command = [
-            "docker", "exec", container_name,
-            "influxdb3", "query", "--token", influxdb_password, "--database", "datain",
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", "datain",
             "--format", "json", influx_execute
         ]
         logger.info(f"Executing InfluxDB query inside container '{container_name}': '{influx_execute}' with redacted credentials.")
-        result = common_utils.exec_command(exec_command, capture_output=True, text=True)
+        result = common_utils.exec_command(
+            exec_command,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": influxdb_password},
+        )
 
         if result.returncode != 0:
             logger.info(f"Command failed with return code {result.returncode}")
@@ -3865,8 +3871,8 @@ def check_influxdb_data_with_auth(measurement, database="datain", container_name
 
         token = password or get_influxdb_credentials()[1]
         query_cmd = [
-            "docker", "exec", container_name,
-            "influxdb3", "query", "--token", token, "--database", database,
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", database,
             "--format", "json", f'SELECT COUNT(*) AS count FROM "{measurement}"'
         ]
 
@@ -3874,7 +3880,8 @@ def check_influxdb_data_with_auth(measurement, database="datain", container_name
             query_cmd,
             capture_output=True,
             text=True,
-            timeout=timeout
+            timeout=timeout,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": token},
         )
 
         if result.returncode == 0:
@@ -3929,12 +3936,18 @@ def query_influxdb_measurement_with_auth(
         query = f'SELECT * FROM "{measurement}"{order_clause} LIMIT {limit}'
         token = password or get_influxdb_credentials()[1]
         cmd = [
-            "docker", "exec", container_name,
-            "influxdb3", "query", "--token", token, "--database", database,
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", database,
             "--format", "json", query,
         ]
 
-        result = common_utils.exec_command(cmd, capture_output=True, text=True, timeout=timeout)
+        result = common_utils.exec_command(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": token},
+        )
         query_result["raw_output"] = result.stdout.strip()
 
         if result.returncode != 0:

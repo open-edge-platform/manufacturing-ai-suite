@@ -294,10 +294,10 @@ endef
 up_mqtt_ingestion: check_env_variables prepare_influxdb3_token down
 	$(call multi_stream_check,mqtt)
 	@$(start_core_services)
-	ifneq ($(MCP),true)
+ifneq ($(MCP),true)
 		@$(upload_tar_file)
 		@$(wait_for_core_trigger)
-	endif
+endif
 	@export TELEGRAF_INPUT_PLUGIN=$$(if [ $(INCLUDE) = 'validation' ]; then echo "mqtt_consumer:net:cpu:disk:docker:diskio:kernel:mem:processes:swap:system"; else echo "mqtt_consumer"; fi); \
 	export INFLUXDB3_AUTH_TOKEN=$$(jq -r '.token' "$(INFLUXDB3_ADMIN_TOKEN_FILE)"); \
 	if [ $(num_of_streams) -gt 1 ]; then export TELEGRAF_CONFIG_PATH=/etc/telegraf/Telegraf_multi_stream.conf; fi; \
@@ -323,10 +323,10 @@ endif
 up_opcua_ingestion: check_env_variables prepare_influxdb3_token down
 	$(call multi_stream_check,opcua)
 	@$(start_core_services)
-	ifneq ($(MCP),true)
+ifneq ($(MCP),true)
 		@$(upload_tar_file)
 		@$(wait_for_core_trigger)
-	endif
+endif
 	@export TELEGRAF_INPUT_PLUGIN=$$(if [ $(INCLUDE) = 'validation' ]; then echo "opcua:net:cpu:disk:docker:diskio:kernel:mem:processes:swap:system"; else echo "opcua"; fi); \
 	export INFLUXDB3_AUTH_TOKEN=$$(jq -r '.token' "$(INFLUXDB3_ADMIN_TOKEN_FILE)"); \
 	if [ $(num_of_streams) -gt 1 ]; then export TELEGRAF_CONFIG_PATH=/etc/telegraf/Telegraf_multi_stream.conf; fi; \
