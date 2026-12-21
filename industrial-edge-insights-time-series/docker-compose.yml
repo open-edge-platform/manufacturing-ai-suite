@@ -46,6 +46,10 @@ services:
     command:
       - chown -R ${TIMESERIES_UID}:${TIMESERIES_UID} /var/lib/influxdb3/data
     restart: "no"
+    read_only: true
+    network_mode: none
+    security_opt:
+     - no-new-privileges
     volumes:
       - vol_influxdb3_data:/var/lib/influxdb3/data
 
@@ -70,6 +74,7 @@ services:
       NO_PROXY: "localhost,127.0.0.1,ia-mqtt-broker,ia-opcua-server,${no_proxy}"
       INFLUXDB3_URL: http://localhost:8181
       INFLUXDB3_ADMIN_TOKEN_FILE: /run/secrets/admin-token
+      INFLUXDB3_RETENTION_PERIOD: ${INFLUXDB_RETENTION_DURATION:-none}
       INFLUXDB3_TRIGGER_SPEC: table:wind-turbine-data
       PROFILING_MODE: "false"
       LOG_LEVEL: ${LOG_LEVEL}
@@ -83,8 +88,6 @@ services:
       PLUGIN_MAX_FILE_SIZE_MB: 100
     networks:
     - timeseries_network
-    ports:
-      - "127.0.0.1:${INFLUXDB3_PORT:-8181}:8181"
     volumes:
     - "vol_temp_time_series_analytics_microservice:/tmp/"
     - vol_influxdb3_data:/var/lib/influxdb3/data
