@@ -9,6 +9,8 @@ Grafana and the sensor ingestion paths remain unchanged.
 - Complete the [Get Started prerequisites](../get-started.md).
 - Use Python 3.12 or later for the example client.
 - Set the existing database and Grafana credentials.
+- The MCP server queries the embedded InfluxDB 3 Core service using the admin token
+   loaded from `.secrets/admin-token.json` by deployment recipes.
 - Set `HOST_IP` to the gateway's IPv4 address.
 - Use an analytics image with `/config`, `/udfs/package`, the native Kapacitor task API,
   and a `/stop_pipeline` endpoint that shuts down the Kapacitor daemon.

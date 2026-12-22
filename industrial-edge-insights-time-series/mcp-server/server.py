@@ -47,12 +47,11 @@ class Settings:  # pylint: disable=too-many-instance-attributes
 
     username: str
     password: str = field(repr=False)
-    influx_username: str
-    influx_password: str = field(repr=False)
+    influx_token: str = field(repr=False)
     public_url: str
     analytics_url: str = "http://ia-time-series-analytics-microservice:5000"
-    kapacitor_url: str = "http://ia-time-series-analytics-microservice:9092"
-    influx_url: str = "http://ia-influxdb:8086"
+    influx_url: str = "http://ia-time-series-analytics-microservice:8181"
+    influx_database: str = "datain"
     config_dir: Path = (
         Path(__file__).resolve().parents[1] / "apps" / APP_NAME / "time-series-analytics-config"
     )
@@ -60,9 +59,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes
     ready_timeout: float = 120
 
     def __post_init__(self):
-        if not all((self.username, self.password, self.influx_username, self.influx_password)):
+        if not all((self.username, self.password, self.influx_token)):
             raise ValueError(
-                "MCP_USERNAME, MCP_PASSWORD, INFLUXDB_USERNAME and INFLUXDB_PASSWORD are required"
+                "MCP_USERNAME, MCP_PASSWORD and INFLUXDB3_AUTH_TOKEN are required"
             )
         if ":" in self.username or len(self.username) > 128 or not 10 <= len(self.password) <= 1024:
             raise ValueError(
@@ -73,7 +72,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes
             raise ValueError("MCP_PUBLIC_URL must be an HTTPS origin without a path")
         if public.username or public.password or public.query or public.fragment:
             raise ValueError("MCP_PUBLIC_URL must not include credentials, a query or a fragment")
-        for url in (self.analytics_url, self.kapacitor_url, self.influx_url):
+        for url in (self.analytics_url, self.influx_url):
             parsed = urlsplit(url)
             if (
                 parsed.scheme not in ("http", "https")
@@ -94,16 +93,15 @@ class Settings:  # pylint: disable=too-many-instance-attributes
         return cls(
             username=os.getenv("MCP_USERNAME", ""),
             password=os.getenv("MCP_PASSWORD", ""),
-            influx_username=os.getenv("INFLUXDB_USERNAME", ""),
-            influx_password=os.getenv("INFLUXDB_PASSWORD", ""),
+            influx_token=os.getenv("INFLUXDB3_AUTH_TOKEN", ""),
             public_url=os.getenv("MCP_PUBLIC_URL", "https://127.0.0.1:3000").rstrip("/"),
             analytics_url=os.getenv(
                 "TIME_SERIES_API_URL", "http://ia-time-series-analytics-microservice:5000"
             ).rstrip("/"),
-            kapacitor_url=os.getenv(
-                "KAPACITOR_API_URL", "http://ia-time-series-analytics-microservice:9092"
+            influx_url=os.getenv(
+                "INFLUXDB3_URL", "http://ia-time-series-analytics-microservice:8181"
             ).rstrip("/"),
-            influx_url=os.getenv("INFLUXDB_URL", "http://ia-influxdb:8086").rstrip("/"),
+            influx_database=os.getenv("INFLUXDB_DBNAME", "datain"),
             config_dir=Path(os.getenv("MCP_CONFIG_DIR", str(cls.config_dir))),
             mode=mode,
         )
@@ -217,14 +215,14 @@ class Backend:
         method: str,
         path: str,
         *,
-        kapacitor: bool = False,
         accepted_statuses: tuple[int, ...] = (),
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Call the analytics API and expose actionable, sanitized failures."""
         try:
-            base_url = self.settings.kapacitor_url if kapacitor else self.settings.analytics_url
-            response = await self.client.request(method, base_url + path, **kwargs)
+            response = await self.client.request(
+                method, self.settings.analytics_url + path, **kwargs
+            )
             if response.status_code not in accepted_statuses:
                 response.raise_for_status()
             payload = response.json()
@@ -233,8 +231,8 @@ class Backend:
             LOGGER.warning("Analytics %s %s returned HTTP %s", method, path, code)
             if code == 404:
                 raise AnalyticsError(
-                    "Analytics endpoint or task unavailable; "
-                    "verify the microservice image and deployed UDF task",
+                    "Analytics endpoint or plugin unavailable; "
+                    "verify the microservice image and deployed plugin",
                     code,
                 ) from error
             raise AnalyticsError(
@@ -253,103 +251,151 @@ class Backend:
             raise ToolError("Analytics service returned an invalid response")
         return payload
 
-    async def query(self, statements: list[str], window: Window) -> list[list[dict[str, Any]]]:
-        """Execute fixed read-only queries and reject InfluxDB error payloads."""
+    async def core_request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        """Call InfluxDB 3 Core with its admin token and sanitized failures."""
+        headers = dict(kwargs.pop("headers", {}))
+        headers["Authorization"] = f"Bearer {self.settings.influx_token}"
         try:
-            response = await self.client.get(
-                self.settings.influx_url + "/query",
-                params={
-                    "db": "datain",
-                    "q": ";".join(statements),
-                    "params": json.dumps(window.bindings),
-                },
-                auth=(self.settings.influx_username, self.settings.influx_password),
+            response = await self.client.request(
+                method, self.settings.influx_url + path, headers=headers, **kwargs
             )
             response.raise_for_status()
+            return response
+        except httpx.HTTPStatusError as error:
+            code = error.response.status_code
+            LOGGER.warning("InfluxDB Core %s %s returned HTTP %s", method, path, code)
+            raise AnalyticsError(f"InfluxDB Core request failed (HTTP {code})", code) from error
+        except httpx.RequestError as error:
+            LOGGER.warning("InfluxDB Core %s %s unavailable (%s)", method, path, type(error).__name__)
+            raise AnalyticsError("InfluxDB Core unavailable; check connectivity and token") from error
+
+    async def query_core_sql(self, statement: str) -> list[dict[str, Any]]:
+        """Query Core's trigger system table and normalize its JSON result rows."""
+        response = await self.core_request(
+            "POST",
+            "/api/v3/query_sql",
+            json={"db": self.settings.influx_database, "q": statement, "format": "json"},
+        )
+        try:
             payload = response.json()
-        except httpx.HTTPError as error:
-            LOGGER.warning("InfluxDB query failed (%s)", type(error).__name__)
-            raise ToolError(
-                "InfluxDB query failed; check database connectivity and credentials"
-            ) from error
         except ValueError as error:
-            raise ToolError("InfluxDB returned invalid JSON") from error
-        if not isinstance(payload, dict) or payload.get("error"):
-            raise ToolError("InfluxDB rejected the query; check database availability")
-        results = payload.get("results")
-        if not isinstance(results, list) or len(results) != len(statements):
-            raise ToolError("InfluxDB returned an unexpected statement count")
-        output = []
+            raise ToolError("InfluxDB Core returned invalid trigger status data") from error
+
+        if isinstance(payload, list):
+            return [row for row in payload if isinstance(row, dict)]
+        if not isinstance(payload, dict):
+            raise ToolError("InfluxDB Core returned unexpected trigger status data")
+        if "error" in payload:
+            raise ToolError("InfluxDB Core could not return trigger status")
+
+        rows = []
+        results = payload.get("results", [])
+        if not isinstance(results, list):
+            raise ToolError("InfluxDB Core returned unexpected trigger status data")
         for result in results:
-            if not isinstance(result, dict) or result.get("error"):
-                raise ToolError("InfluxDB rejected a query; check the application schema")
-            rows = []
-            for series in result.get("series", []):
+            if not isinstance(result, dict):
+                continue
+            result_rows = result.get("rows", [])
+            if isinstance(result_rows, list):
+                rows.extend(row for row in result_rows if isinstance(row, dict))
+            series_list = result.get("series", [])
+            if not isinstance(series_list, list):
+                continue
+            for series in series_list:
+                if not isinstance(series, dict):
+                    continue
                 columns = series.get("columns", [])
-                for values in series.get("values", []):
-                    if len(columns) != len(values):
-                        raise ToolError("InfluxDB returned malformed rows")
-                    rows.append({**series.get("tags", {}), **dict(zip(columns, values))})
+                values_list = series.get("values", [])
+                if not isinstance(columns, list) or not isinstance(values_list, list):
+                    continue
+                for values in values_list:
+                    if not isinstance(values, list) or len(columns) != len(values):
+                        raise ToolError("InfluxDB Core returned malformed trigger status rows")
+                    rows.append(dict(zip(columns, values)))
+        return rows
+
+    async def trigger_disabled(self) -> bool | None:
+        """Return the selected Core trigger's disabled state, or None if absent."""
+        rows = await self.query_core_sql(
+            'SELECT trigger_name, disabled FROM "system"."processing_engine_triggers" '
+            f"WHERE trigger_name = '{self.settings.task_id}'"
+        )
+        for row in rows:
+            if row.get("trigger_name") != self.settings.task_id:
+                continue
+            disabled = row.get("disabled")
+            if isinstance(disabled, bool):
+                return disabled
+            if isinstance(disabled, (int, float)) and disabled in (0, 1):
+                return bool(disabled)
+            if isinstance(disabled, str) and disabled.lower() in ("true", "false"):
+                return disabled.lower() == "true"
+            raise ToolError("InfluxDB Core returned an invalid trigger state")
+        return None
+
+    async def query(self, statements: list[str], window: Window) -> list[list[dict[str, Any]]]:
+        """Execute fixed read-only queries and reject InfluxDB error payloads."""
+        output = []
+        for statement in statements:
+            try:
+                response = await self.client.post(
+                    self.settings.influx_url + "/api/v3/query_influxql",
+                    headers={"Authorization": f"Bearer {self.settings.influx_token}"},
+                    json={
+                        "db": self.settings.influx_database,
+                        "q": statement,
+                        "params": window.bindings,
+                    },
+                )
+                response.raise_for_status()
+                rows = response.json()
+            except httpx.HTTPError as error:
+                LOGGER.warning("InfluxDB query failed (%s)", type(error).__name__)
+                raise ToolError(
+                    "InfluxDB query failed; check database connectivity and token"
+                ) from error
+            except ValueError as error:
+                raise ToolError("InfluxDB returned invalid JSON") from error
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ToolError("InfluxDB returned an unexpected query result")
             output.append(rows)
         return output
 
     async def get_pipeline_status(self) -> dict[str, Any]:
-        """Get daemon health and the deployment-selected task state; not hardware utilization."""
+        """Get analytics health and the deployment-selected task state."""
         health = await self.request("GET", "/health", accepted_statuses=(503,))
         config = await self.request("GET", "/config", params={"restart": "false"})
-        if not config.get("udfs", {}).get("name"):
+        if not config.get("plugin", {}).get("name"):
             return {"health": health, "task_id": self.settings.task_id, "status": "not_configured"}
         self.check_task(config)
-        if health.get("status") == "Kapacitor daemon is not running":
-            return {
-                "health": health,
-                "task_id": self.settings.task_id,
-                "status": "stopped",
-                "execution_error": False,
-            }
         status = await self.task_status()
         return {"health": health, **status}
 
     def check_task(self, config: dict[str, Any]) -> None:
-        """Guard native Kapacitor operations with the configured application task."""
-        if config.get("udfs", {}).get("name") != self.settings.task_id:
+        """Guard task operations with the configured application plugin."""
+        if config.get("plugin", {}).get("name") != self.settings.task_id:
             raise ToolError(
-                "A different UDF task is configured; reconcile it before controlling this task"
+                "A different analytics task is configured; reconcile it before controlling this task"
             )
 
-    async def task_snapshot(self) -> tuple[dict[str, Any], str | None]:
-        """Read task state and Kapacitor's last activation time."""
-        task = await self.request(
-            "GET", f"/kapacitor/v1/tasks/{self.settings.task_id}", kapacitor=True, timeout=10
-        )
-        if task.get("id") != self.settings.task_id or task.get("status") not in (
-            "enabled",
-            "disabled",
-        ):
-            raise ToolError("Kapacitor returned an unexpected task identity or state")
-        return (
-            {
-                "task_id": task["id"],
-                "status": task["status"],
-                "execution_error": bool(task.get("error")),
-            },
-            task.get("last-enabled")
-            if isinstance(task.get("last-enabled"), str)
-            else None,
-        )
-
     async def task_status(self) -> dict[str, Any]:
-        """Use Kapacitor's stable task API, including with older microservice images."""
-        state, _ = await self.task_snapshot()
-        return state
+        """Return the selected Core task's enabled state in the existing MCP shape."""
+        disabled = await self.trigger_disabled()
+        if disabled is None:
+            raise AnalyticsError("Configured analytics task is unavailable", 404)
+        return {
+            "task_id": self.settings.task_id,
+            "status": "stopped" if disabled else "enabled",
+            "execution_error": False,
+        }
 
     def package(self) -> bytes:
-        """Archive trusted, read-only app assets and alias the batch model in memory."""
+        """Archive trusted plugin and model assets for InfluxDB 3 Core."""
         config_dir = self.settings.config_dir
         with io.BytesIO() as buffer:
             with tarfile.open(fileobj=buffer, mode="w", dereference=True) as archive:
                 total_size = 0
-                for folder in ("udfs", "tick_scripts", "models"):
+                for folder in ("plugin", "models"):
                     root = config_dir / folder
                     if root.is_symlink() or not root.is_dir():
                         raise ToolError(
@@ -383,7 +429,7 @@ class Backend:
     async def start_pipeline(
         self, time_series_inf_device: Literal["CPU", "GPU"] = "CPU"
     ) -> dict[str, Any]:
-        """Enable trusted wind-turbine analytics on CPU or GPU. Ingestion is unchanged."""
+        """Upload the trusted plugin and enable its InfluxDB 3 Core task."""
         async with self.control_lock:
             filename = "config-batch.json" if self.settings.mode == "batch" else "config.json"
             try:
@@ -392,48 +438,38 @@ class Backend:
                 )
                 package = await asyncio.to_thread(self.package)
             except (OSError, ValueError, tarfile.TarError) as error:
-                LOGGER.error("Application package could not be prepared (%s)", type(error).__name__)
+                LOGGER.error("Application assets could not be prepared (%s)", type(error).__name__)
                 raise ToolError(
                     "Cannot prepare application assets; verify the read-only configuration mount"
                 ) from error
             active = await self.request("GET", "/config", params={"restart": "false"})
-            active_task = active.get("udfs", {}).get("name")
-            if active_task and active_task != self.settings.task_id:
+            active_plugin = active.get("plugin", {}).get("name")
+            if active_plugin and active_plugin != self.settings.task_id:
                 raise ToolError(
-                    "A different UDF task is configured; "
+                    "A different analytics task is configured; "
                     "stop and reconcile it before deploying this task"
                 )
-            config = copy.deepcopy(active if active_task else baseline)
-            initial_last_enabled = None
-            health = await self.request("GET", "/health", accepted_statuses=(503,))
-            if active_task and health.get("status") != "Kapacitor daemon is not running":
-                try:
-                    state, initial_last_enabled = await self.task_snapshot()
-                except AnalyticsError as error:
-                    if error.status_code != 404:
-                        raise
-                else:
-                    if (
-                        state["status"] == "enabled"
-                        and not state["execution_error"]
-                        and config["udfs"].get("device") == time_series_inf_device
-                    ):
-                        return {
-                            "task_id": self.settings.task_id,
-                            "status": "enabled",
-                            "changed": False,
-                        }
-            device_changed = (
-                active_task == self.settings.task_id
-                and health.get("status") == "Kapacitor daemon is running"
-                and config["udfs"].get("device") != time_series_inf_device
-            )
-            config["udfs"]["device"] = time_series_inf_device
+            config = copy.deepcopy(active if active_plugin else baseline)
+            plugin_config = config.get("plugin")
+            if not isinstance(plugin_config, dict):
+                raise ToolError("Application config must include a plugin object")
+            plugin_config["device"] = time_series_inf_device
+
+            if active_plugin:
+                disabled = await self.trigger_disabled()
+                if disabled is False and active.get("plugin", {}).get("device") == time_series_inf_device:
+                    return {
+                        "task_id": self.settings.task_id,
+                        "status": "enabled",
+                        "execution_error": False,
+                        "changed": False,
+                    }
+
             completed = []
             try:
                 await self.request(
                     "POST",
-                    "/udfs/package",
+                    "/plugin/package",
                     files={"file": (f"{APP_NAME}.tar", package, "application/x-tar")},
                 )
                 completed.append("package_uploaded")
@@ -442,46 +478,31 @@ class Backend:
                 deadline = asyncio.get_running_loop().time() + self.settings.ready_timeout
                 while True:
                     try:
-                        state, last_enabled = await self.task_snapshot()
-                        if state["execution_error"]:
-                            raise ToolError(
-                                "The task reports an execution error; check UDF and Kapacitor logs"
-                            )
-                        if state["status"] == "enabled":
-                            revision_changed = not device_changed
-                            if device_changed:
-                                if initial_last_enabled is None or last_enabled is None:
-                                    raise ToolError(
-                                        "Cannot verify activation of the requested device "
-                                        "configuration from Kapacitor activation metadata"
-                                    )
-                                revision_changed = last_enabled != initial_last_enabled
-                                if not revision_changed:
-                                    LOGGER.info(
-                                        "Waiting for the requested task configuration to activate"
-                                    )
-                            if revision_changed:
-                                current = await self.request(
-                                    "GET", "/config", params={"restart": "false"}
-                                )
-                                current_udf = current.get("udfs", {})
-                                if current_udf.get("name") != self.settings.task_id:
-                                    raise ToolError(
-                                        "A different UDF task became configured during startup"
-                                    )
-                                if current_udf.get("device") == time_series_inf_device:
-                                    return {
-                                        **state,
-                                        "device": time_series_inf_device,
-                                        "mode": self.settings.mode,
-                                        "changed": True,
-                                    }
+                        disabled = await self.trigger_disabled()
+                        current = await self.request(
+                            "GET", "/config", params={"restart": "false"}
+                        )
+                        self.check_task(current)
+                        if (
+                            disabled is False
+                            and current.get("plugin", {}).get("device") == time_series_inf_device
+                        ):
+                            return {
+                                "task_id": self.settings.task_id,
+                                "status": "enabled",
+                                "execution_error": False,
+                                "device": time_series_inf_device,
+                                "mode": self.settings.mode,
+                                "changed": True,
+                            }
                     except AnalyticsError as error:
                         if error.status_code not in (None, 404, 502, 503):
                             raise
-                        LOGGER.info("Waiting for analytics task activation")
+                        LOGGER.info("Waiting for task activation")
                     if asyncio.get_running_loop().time() >= deadline:
-                        raise ToolError("Task did not become enabled before the readiness timeout")
+                        raise ToolError(
+                            "Task did not become enabled before the readiness timeout"
+                        )
                     await asyncio.sleep(2)
             except ToolError as error:
                 raise ToolError(
@@ -489,44 +510,37 @@ class Backend:
                 ) from error
 
     async def stop_pipeline(self) -> dict[str, Any]:
-        """Stop Kapacitor completely. Containers and ingestion keep running; no replay occurs."""
+        """Disable the app's Core task while leaving ingestion and containers running."""
         async with self.control_lock:
             config = await self.request("GET", "/config", params={"restart": "false"})
-            if not config.get("udfs", {}).get("name"):
+            if not config.get("plugin", {}).get("name"):
                 return {
                     "task_id": self.settings.task_id,
                     "status": "not_configured",
                     "changed": False,
                 }
             self.check_task(config)
-            health = await self.request("GET", "/health", accepted_statuses=(503,))
-            if health.get("status") == "Kapacitor daemon is not running":
+            state = await self.task_status()
+            if state["status"] == "stopped":
                 return {
-                    "task_id": self.settings.task_id,
-                    "status": "stopped",
-                    "execution_error": False,
+                    **state,
                     "changed": False,
                 }
-            await self.request(
+            await self.core_request(
                 "POST",
-                "/stop_pipeline",
-                params={"expected_task_id": self.settings.task_id},
+                "/api/v3/configure/processing_engine_trigger/disable",
+                params={"db": self.settings.influx_database, "trigger_name": self.settings.task_id},
             )
             deadline = asyncio.get_running_loop().time() + self.settings.ready_timeout
             while True:
-                health = await self.request("GET", "/health", accepted_statuses=(503,))
-                if health.get("status") == "Kapacitor daemon is not running":
+                state = await self.task_status()
+                if state["status"] == "stopped":
                     return {
-                        "task_id": self.settings.task_id,
-                        "status": "stopped",
-                        "execution_error": False,
+                        **state,
                         "changed": True,
                     }
                 if asyncio.get_running_loop().time() >= deadline:
-                    raise ToolError(
-                        "Stop requested but the Kapacitor daemon is still running or its "
-                        "state is unknown; verify that the microservice supports complete shutdown"
-                    )
+                    raise ToolError("Task is still enabled after the stop request")
                 await asyncio.sleep(2)
 
     async def list_sources(
@@ -621,7 +635,7 @@ class Backend:
     ) -> dict[str, Any]:
         """Count classifications in a UTC window, separating unanalysed from analysed points."""
         window = Window.resolve(start_time, end_time, source)
-        predicates = ["", " AND analytic = 1", " AND anomaly_status > 0"]
+        predicates = ["", " AND analytic = true", " AND anomaly_status > 0"]
         predicates.extend(f" AND anomaly_status = {code}" for code in (0.3, 0.6, 1.0))
         results = await self.query(
             [
@@ -671,7 +685,7 @@ class Backend:
                 # Constant identifiers, normalized times; source uses bindings.
                 'SELECT mean("processing_time") AS "processing",'  # nosec B608
                 'mean("end_end_time") AS "e2e" '
-                f'FROM "{RESULT_MEASUREMENT}" WHERE {window.where} AND analytic = 1',
+                f'FROM "{RESULT_MEASUREMENT}" WHERE {window.where} AND analytic = true',
                 *[
                     # Constant measurement; source bound, times normalized.
                     f'SELECT "{field}" FROM "{measurement}" '  # nosec B608
@@ -776,7 +790,7 @@ def create_server(settings: Settings, client: httpx.AsyncClient | None = None) -
             "severity_codes": SEVERITIES,
             "guidance": [
                 "All MCP connections require HTTP Basic authentication over verified HTTPS.",
-                "Stopping analytics shuts down Kapacitor, not ingestion; streaming data is not replayed.",
+                "Stopping analytics disables its task, not ingestion; streaming data is not replayed.",
                 "Batch results use a 20-minute window.",
                 "Severity codes are not confidence scores. Model predictions are advisory.",
                 "No vision, fusion, LLM explanation, host control, "

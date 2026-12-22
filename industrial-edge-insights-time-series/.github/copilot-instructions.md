@@ -63,8 +63,9 @@ raw commands ad hoc.
 - `HOST_IP` (default `127.0.0.1`) — every Makefile call to the
   Time-Series Analytics Microservice goes to `https://${HOST_IP}:${GRAFANA_PORT}`
 - `GRAFANA_PORT` (default `3000`)
-- `INFLUXDB_USERNAME/PASSWORD`, `VISUALIZER_GRAFANA_USER/PASSWORD` — validated
-  by `make check_env_variables` (length/charset rules)
+- `VISUALIZER_GRAFANA_USER/PASSWORD` — validated by `make check_env_variables`
+  (length/charset rules); InfluxDB 3 uses the admin token managed in
+  `.secrets/admin-token.json`
 - `DOCKER_REGISTRY`, `IMAGE_SUFFIX`, `WEEKLY_BUILD_DATE` — push/versioning
 - `MCP_USERNAME`, `MCP_PASSWORD` — required in `.env` with `MCP=true`; validated
   by `make check_env_variables` (username: letters only, 5+ characters; password:
@@ -75,6 +76,9 @@ raw commands ad hoc.
   support running-task status. Complete stop requires a microservice
   `/stop_pipeline` endpoint that shuts down the daemon; task-only images must be rebuilt.
   Status reports `stopped` while the configured daemon is down; start retains config.
+- MCP queries use the analytics service's embedded InfluxDB 3 Core endpoint on
+  port `8181`, the `INFLUXDB_DBNAME` database, and the `INFLUXDB3_AUTH_TOKEN`
+  loaded from `.secrets/admin-token.json` by Makefile deployment recipes.
 
 ## Useful Commands
 
