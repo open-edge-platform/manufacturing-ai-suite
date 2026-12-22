@@ -82,39 +82,24 @@ def _publish_alerts(influxdb3_local, args, messages):
         return
     for message in messages:
         influxdb3_local.info("Anomaly detected", message)
-    if args.get("mqtt_host"):
-        client = None
+    if args.get("mqtt_url"):
         try:
-            import paho.mqtt.client as mqtt
+            from urllib.parse import urlsplit
 
-            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-            if args.get("mqtt_tls_ca"):
-                client.tls_set(ca_certs=args["mqtt_tls_ca"])
-            client.connect(args["mqtt_host"], int(args.get("mqtt_port", "1883")), keepalive=10)
-            client.loop_start()
-            pending = [
-                client.publish(
-                    args.get("mqtt_topic", "alerts/wind_turbine"),
-                    message,
-                    qos=int(args.get("mqtt_qos", "1")),
-                )
-                for message in messages
-            ]
-            for publish_result, message in zip(pending, messages):
-                if publish_result.rc != mqtt.MQTT_ERR_SUCCESS:
-                    raise RuntimeError("MQTT publication failed")
-                publish_result.wait_for_publish(timeout=5)
-                if not publish_result.is_published():
-                    raise TimeoutError("MQTT publication did not complete")
-                influxdb3_local.info(
-                    "ALERT " + args.get("mqtt_topic", "alerts/wind_turbine"), message
-                )
+            if urlsplit(args["mqtt_url"]).scheme.lower() not in ("http", "https"):
+                raise ValueError("MQTT alert URL must use HTTP or HTTPS")
+            request = Request(
+                args["mqtt_url"],
+                data=json.dumps({"messages": messages}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(request, timeout=5) as response: # nosec B310 - URL scheme is validated as HTTP or HTTPS
+                if response.status >= 400:
+                    raise RuntimeError(f"MQTT alert API returned HTTP {response.status}")
+            influxdb3_local.info("ALERT sent to MQTT", len(messages), "message(s)")
         except Exception as error:
             influxdb3_local.warn("Unable to publish Wind Turbine MQTT alert:", error)
-        finally:
-            if client is not None:
-                client.loop_stop()
-                client.disconnect()
     if args.get("opcua_url"):
         for message in messages:
             try:
@@ -218,7 +203,7 @@ def _process_rows(influxdb3_local, rows, args):
             )
 
     if output_lines:
-        influxdb3_local.write_sync(_BatchLines(output_lines), no_sync=True)
+        influxdb3_local.write_sync(_BatchLines(output_lines).build(), no_sync=True)
 
     _publish_alerts(influxdb3_local, args, alert_messages)
 
