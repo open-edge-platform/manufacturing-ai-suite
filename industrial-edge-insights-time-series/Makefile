@@ -90,13 +90,13 @@ $(shell chmod 600 .env)
 prepare_influxdb3_token:
 	@set -eu; \
 	command -v jq >/dev/null 2>&1 || { echo "Error: jq is required for deployment. Install it with your system package manager." >&2; exit 1; }; \
-	image=$$($(DOCKER_COMPOSE) config --format json 2>/dev/null | jq -r '.services["ia-time-series-analytics-microservice"].image'); \
+	image=$$($(DOCKER_COMPOSE) config --format json | jq -r '.services["ia-time-series-analytics-microservice"].image'); \
 	mkdir -p .secrets; \
 	chmod 700 .secrets; \
 	if [ ! -s "$(INFLUXDB3_ADMIN_TOKEN_FILE)" ]; then \
 		docker run --rm --user "$$(id -u):$$(id -g)" \
 			-v "$(CURDIR)/.secrets:/tokens" --entrypoint /usr/bin/influxdb3 "$$image" \
-			create token --admin --offline --output-file /tokens/admin-token.json >/dev/null 2>&1; \
+			create token --admin --offline --output-file /tokens/admin-token.json >/dev/null; \
 	fi; \
 	docker run --rm --user 0:0 \
 		-v "$(INFLUXDB3_ADMIN_TOKEN_FILE):/token.json" \
