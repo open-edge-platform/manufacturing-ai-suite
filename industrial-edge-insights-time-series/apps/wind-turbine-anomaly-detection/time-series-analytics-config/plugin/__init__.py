@@ -5,6 +5,7 @@ import math
 import json
 import logging
 import pickle # nosec B403 - loads trusted model file from operator-configured MODEL_PATH, not untrusted input
+import re
 import time
 from datetime import timedelta
 from urllib.request import Request, urlopen
@@ -19,6 +20,16 @@ MODEL_CACHE = {}
 POINTS_RECEIVED = {}
 INPUT_TABLE = "wind-turbine-data"
 OUTPUT_TABLE = "wind-turbine-anomaly-data"
+
+
+def _batch_window_delta(args):
+    batch_window = str((args or {}).get("batch_window", "3m")).strip()
+    match = re.fullmatch(r"([1-9][0-9]*)([smhd])", batch_window)
+    if not match:
+        raise ValueError("batch_window must be a positive duration in seconds, minutes, hours, or days")
+    value, unit = match.groups()
+    unit_name = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}[unit]
+    return timedelta(**{unit_name: int(value)})
 
 
 class _BatchLines:
@@ -219,8 +230,8 @@ def process_writes(influxdb3_local, table_batches, args=None):
 
 
 def process_scheduled_call(influxdb3_local, schedule_time, args=None):
-    window_end = schedule_time - timedelta(minutes=3)
-    window_start = window_end - timedelta(minutes=20)
+    window_end = schedule_time
+    window_start = window_end - _batch_window_delta(args)
     window_start = window_start.strftime("%Y-%m-%d %H:%M:%S")
     window_end = window_end.strftime("%Y-%m-%d %H:%M:%S")
     rows = influxdb3_local.query(
