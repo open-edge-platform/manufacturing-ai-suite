@@ -148,7 +148,7 @@ Relative to `<skill-dir>`:
   `wind-turbine-anomaly-detection`) — see [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).
 - Optional `num_of_streams=N` (>1 regenerates a multi-stream Telegraf config
   via a Python venv + `generate-telegraf-config.py`) and
-  `ingestion_interval` (Telegraf interval) — see
+  `ingestion_interval` — see
   [Multi-stream ingestion](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/multi-stream-ingestion.html).
 - Optional `number_of_data_points_per_stream` (enables benchmarking) — see
   [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html).
