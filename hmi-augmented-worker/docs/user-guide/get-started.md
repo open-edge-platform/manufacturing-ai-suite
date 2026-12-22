@@ -1,8 +1,8 @@
 # Get Started
 
-The `Get Started` guide explains how the HMI Augmented Worker application can be setup on a
-Type-2 hypervisor with the HMI on a Windows® VM while deploying the RAG pipeline natively on
-the Hypervisor host (Edge Microvisor Toolkit).
+The `Get Started` guide explains how the HMI Augmented Worker application can be set up with
+the RAG pipeline deployed natively on an Ubuntu® host. The HMI can run on a Windows® VM
+hosted by a Type-2 hypervisor on the same machine.
 
 ## Prerequisites
 
@@ -10,12 +10,9 @@ The sample application has mandatory prerequisites that are covered in other doc
 The user is required to refer to the respective documentation for the details. The prerequisites
 listed below cover such dependencies.
 
-- Set up Edge Microvisor Toolkit based Type-2 Hypervisor host on target hardware. Edge
-Microvisor Toolkit is a reference hypervisor which has been used for validation. Other Type-2
-hypervisors can also be used as per user preference. Reference documentation link for
-Edge Microvisor Toolkit as a VM host is provided in [Other Documentation](#other-documentation)
-section. The reader is advised to contact Intel representatives for further details on
-configuring an Edge Microvisor Toolkit host VM and instructions on hosting the Windows® Guest OS.
+- Set up an Ubuntu 24.04 LTS host on the target hardware with Docker and Docker Compose
+installed. To run the HMI on a Windows® Guest OS, also set up a Type-2 hypervisor, such as
+KVM/QEMU, on the host.
 
 - The `HMI Augmented Worker` sample application utilizes `Chat Question & Answer Core` for
 the RAG pipeline. The [documentation](#other-documentation) available with
@@ -115,10 +112,6 @@ To use the application effectively, make sure that all the steps mentioned in th
 
 ## Other Documentation
 
-- [Edge Microvisor Toolkit Main Page](https://docs.openedgeplatform.intel.com/dev/edge-microvisor-toolkit/index.html)
-- [Create Edge Microvisor Toolkit bootable USB drive using source code](https://github.com/open-edge-platform/edge-microvisor-toolkit-standalone-node/blob/main/standalone-node/docs/user-guide/get-started-guide.md#create-a-bootable-usb-drive-using-source-code)
-- [Desktop Virtualization on Edge Microvisor Toolkit](https://github.com/open-edge-platform/edge-microvisor-toolkit-standalone-node/blob/main/standalone-node/docs/user-guide/desktop-virtualization-image-guide.md)
-- [Edge Microvisor Toolkit Documentation](https://docs.openedgeplatform.intel.com/dev/edge-microvisor-toolkit/index.html)
 - [Chat Question & Answer Core Main Page](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/chat-question-and-answer-core/index.html)
 
 <!--hide_directive
