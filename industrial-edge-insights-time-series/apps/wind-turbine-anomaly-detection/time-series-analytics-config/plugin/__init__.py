@@ -32,6 +32,20 @@ def _batch_window_delta(args):
     return timedelta(**{unit_name: int(value)})
 
 
+class _BatchLines:
+    def __init__(self, line_builders):
+        self._line_builders = list(line_builders)
+        self._built = None
+
+    def build(self):
+        if self._built is None:
+            lines = [str(line.build()) for line in self._line_builders]
+            if not lines:
+                raise ValueError("Cannot build an empty line protocol batch")
+            self._built = "\n".join(lines)
+        return self._built
+
+
 def _load_model(args):
     model_path = args.get("model_path") if args else None
     if not model_path:
@@ -189,7 +203,7 @@ def _process_rows(influxdb3_local, rows, args):
             )
 
     if output_lines:
-        influxdb3_local.write_sync(output_lines, no_sync=True)
+        influxdb3_local.write_sync(_BatchLines(output_lines), no_sync=True)
 
     _publish_alerts(influxdb3_local, args, alert_messages)
 
