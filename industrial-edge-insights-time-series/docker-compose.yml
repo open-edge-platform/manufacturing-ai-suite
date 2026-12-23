@@ -97,10 +97,14 @@ services:
     - ${DRI_MOUNT_PATH:-/dev/null}:/dev/dri:ro
     - "/run/udev:/run/udev:ro"
     group_add:
+    # render group ID for ubuntu 20.04 host OS
     - "109"
+    # render group ID for ubuntu 22.04 host OS
     - "110"
+    # render group IDs for ubuntu 24.04 host OS
     - "992"
     - "993"
+    # render group ID for reading InfluxDB token
     - "1500"
     # render group ID for ubuntu 26.04 host OS
     - "990"
