@@ -90,13 +90,15 @@ $(shell chmod 600 .env)
 prepare_influxdb3_token:
 	@set -eu; \
 	command -v jq >/dev/null 2>&1 || { echo "Error: jq is required for deployment. Install it with your system package manager." >&2; exit 1; }; \
-	image=$$($(DOCKER_COMPOSE) config --format json | jq -r '.services["ia-time-series-analytics-microservice"].image'); \
+	config=$$($(DOCKER_COMPOSE) config --format json) || { echo "Error: unable to read Docker Compose configuration." >&2; exit 1; }; \
+	image=$$(printf '%s\n' "$$config" | jq -er '.services["ia-time-series-analytics-microservice"].image | select(type == "string" and length > 0)') || { echo "Error: unable to resolve the Time Series Analytics image." >&2; exit 1; }; \
 	mkdir -p .secrets; \
 	chmod 700 .secrets; \
 	if [ ! -s "$(INFLUXDB3_ADMIN_TOKEN_FILE)" ]; then \
 		docker run --rm --user "$$(id -u):$$(id -g)" \
 			-v "$(CURDIR)/.secrets:/tokens" --entrypoint /usr/bin/influxdb3 "$$image" \
-			create token --admin --offline --output-file /tokens/admin-token.json >/dev/null; \
+			create token --admin --offline --output-file /tokens/admin-token.json >/dev/null || \
+			{ echo "Error: failed to create the InfluxDB 3 admin token." >&2; exit 1; }; \
 	fi; \
 	docker run --rm --user 0:0 \
 		-v "$(INFLUXDB3_ADMIN_TOKEN_FILE):/token.json" \

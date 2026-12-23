@@ -123,9 +123,8 @@ WIND_TURBINE_POLL_INTERVAL = 5              # Interval between readiness poll at
 WIND_TURBINE_CURL_TIMEOUT = 10              # Timeout for individual curl health-check call
 WIND_TURBINE_ALERT_LOG_TIMEOUT = 180        # Timeout for finding alert patterns in container logs after config POST
 WIND_TURBINE_GPU_LOG_TIMEOUT = 300          # Timeout for finding GPU log entry after GPU config POST
-WIND_TURBINE_GPU_RESTART_GRACE = 30         # Extra grace period after GPU config POST so kapacitor fully restarts
-                                           # with the new DEVICE env before we begin tailing logs
-WIND_TURBINE_POST_DEPLOY_SETTLE = 25        # Settle time after `make up` before GPU POST; allows TSAM/kapacitor CPU UDF startup
+WIND_TURBINE_GPU_RESTART_GRACE = 30         # Extra grace period after GPU config POST before checking inference logs
+WIND_TURBINE_POST_DEPLOY_SETTLE = 25        # Settle time after `make up` before GPU POST; allows the TSAM trigger to start
 WIND_TURBINE_CONFIG_PRE_POST_STABILIZE = 60   # Settle time before POSTing /ts-api/config (TSAM/kapacitor warmup)
 WIND_TURBINE_CONFIG_POST_POST_STABILIZE = 45  # Settle time after POSTing /ts-api/config so kapacitor reloads task
 WIND_TURBINE_OPCUA_ALERT_SETTLE = 360         # Max time to wait for OPC UA alerts after restart when polling logs

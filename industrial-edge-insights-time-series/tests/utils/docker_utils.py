@@ -1887,7 +1887,7 @@ def execute_gpu_config_curl(device="gpu", sample_app=constants.WIND_SAMPLE_APP):
 
         # Post configuration to the time-series analytics API
         curl_command = [
-            "curl", "-k", "-X", "POST",
+            "curl", "--fail", "-k", "-X", "POST",
             f"https://{HOST_IP}:3000/ts-api/config",
             "-H", "accept: application/json",
             "-H", "Content-Type: application/json",
