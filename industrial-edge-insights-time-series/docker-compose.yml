@@ -109,6 +109,8 @@ services:
     # render group ID for ubuntu 26.04 host OS
     - "990"
     devices:
+    # Following devices under /dev filesystem will be needed based on usecase
+    # dri - GPU
     - ${DRI_MOUNT_PATH:-/dev/null}:/dev/dri
 
   ia-grafana:
