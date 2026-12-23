@@ -475,8 +475,8 @@ def wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIME
         poll_interval (int): Seconds between poll attempts (default: 5).
         accept_503 (bool): If True (default) treat HTTP 503 as ready (service up,
             no config yet — common right after ``make up`` before initial POST).
-            Pass ``False`` after a config POST to wait for the kapacitor restart
-            to fully complete (HTTP 200 only).
+            Pass ``False`` after a config POST to wait for the processing-engine
+            reload to complete (HTTP 200 only).
 
     Returns:
         bool: True if the service is responding within the timeout, False otherwise.
@@ -533,8 +533,6 @@ def generate_username(length=10):
 def get_credential_fields():
     """Get list of credential field names"""
     return [
-        "INFLUXDB_USERNAME",
-        "INFLUXDB_PASSWORD",
         "VISUALIZER_GRAFANA_USER",
         "VISUALIZER_GRAFANA_PASSWORD",
         "MCP_USERNAME",
@@ -573,8 +571,6 @@ def generate_test_credentials(case_type="valid", invalid_field=None):
     elif case_type == "valid":
         # Return valid credentials with appropriate lengths
         return {
-            "INFLUXDB_USERNAME": generate_username(5),
-            "INFLUXDB_PASSWORD": generate_password(10),
             "VISUALIZER_GRAFANA_USER": generate_username(5),
             "VISUALIZER_GRAFANA_PASSWORD": generate_password(10),
             "MCP_USERNAME": generate_username(5),
@@ -832,13 +828,6 @@ def wait_until_container_healthy(name, timeout, poll_interval=5):
     return False
 
 
-def count_container_log_occurrences(container_name, text):
-    """Count occurrences of text in a container's stdout and stderr logs."""
-    result = common_utils.exec_command(["docker", "logs", container_name], capture_output=True, text=True)
-    assert_condition(result.returncode == 0, f"docker logs {container_name} failed: {(result.stderr or '').strip()}")
-    return ((result.stdout or "") + (result.stderr or "")).count(text)
-
-
 def fetch_mcp_gateway_certificate(dest_path, container_name=CONTAINERS["nginx_proxy"]["name"], timeout=60):
     """Copy the gateway's self-signed certificate out of the nginx container (generated at container start)."""
     deadline = time.time() + timeout
@@ -904,7 +893,7 @@ def call_mcp_tool(venv_python, tool, mcp_url, ca_file, arguments=None):
 
 
 def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU"):
-    """Deploy with MCP=true, drive every example_client tool and verify the TSAM start/stop logs.
+    """Deploy with MCP=true and verify tool results and Core processing-engine state.
 
     Args:
         context: Context from the setup_wind_turbine_environment fixture
@@ -931,7 +920,6 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         base_containers.append(CONTAINERS["opcua_server"]["name"])
     else:
         assert_condition(False, f"Unsupported ingestion '{ingestion}'; use 'mqtt' or 'opcua'")
-    tsam = CONTAINERS["time_series_analytics"]["name"]
     mcp_server = CONTAINERS["mcp_server"]["name"]
 
     try:
@@ -966,16 +954,11 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         status = call_mcp_tool(venv_python, "get_pipeline_status", mcp_url, ca_file)
         assert_condition(status["status"] != "enabled", f"Analytics should wait for start_pipeline, got: {status}")
 
-        starts_before = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_START_LOG)
         started = call_mcp_tool(venv_python, "start_pipeline", mcp_url, ca_file, {"time_series_inf_device": device})
         assert_condition(
             started["status"] == "enabled" and started.get("device") == device and not started["execution_error"],
             f"start_pipeline did not enable the task on {device}: {started}",
         )
-        starts_after = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_START_LOG)
-        logger.info(f"'{constants.MCP_PIPELINE_TSAM_START_LOG}' in {tsam} logs: {starts_before} -> {starts_after}")
-        assert_condition(starts_after > starts_before, f"No start-pipeline log line found in {tsam} logs")
-
         # Raw ingestion is independent of analytics, so poll until processed points appear.
         logger.info(f"Waiting up to {constants.MCP_ANALYTICS_OUTPUT_TIMEOUT}s for processed analytics output...")
         output_deadline = time.time() + constants.MCP_ANALYTICS_OUTPUT_TIMEOUT
@@ -990,6 +973,7 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         )
 
         if device == "GPU":
+            tsam = CONTAINERS["time_series_analytics"]["name"]
             assert_condition(
                 verify_sklearnex_device_offload(tsam, device, timeout=constants.WIND_TURBINE_GPU_LOG_TIMEOUT),
                 "sklearnex did not confirm accelerated GPU inference in logs",
@@ -1014,12 +998,8 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         sources = call_mcp_tool(venv_python, "list_sources", mcp_url, ca_file)
         assert_condition(isinstance(sources["items"], list), f"Unexpected list_sources result: {sources}")
 
-        stops_before = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_STOP_LOG)
         stopped = call_mcp_tool(venv_python, "stop_pipeline", mcp_url, ca_file)
         assert_condition(stopped["status"] == "stopped", f"stop_pipeline did not stop the pipeline: {stopped}")
-        stops_after = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_STOP_LOG)
-        logger.info(f"'{constants.MCP_PIPELINE_TSAM_STOP_LOG}' in {tsam} logs: {stops_before} -> {stops_after}")
-        assert_condition(stops_after > stops_before, f"No stop-pipeline log line found in {tsam} logs")
 
         final_status = call_mcp_tool(venv_python, "get_pipeline_status", mcp_url, ca_file)
         assert_condition(final_status["status"] == "stopped", f"Pipeline should be stopped, got: {final_status}")
@@ -1442,145 +1422,6 @@ def get_current_loglevel(file_path=None):
         logger.error(f"Failed to read LOG_LEVEL from .env file: {str(e)}")
         return None
 
-def remove_old_alert_in_tick_script(file_path, setup):
-    """Remove specific alert configuration and add a new one in the .tick file."""
-    # Define the alert pattern to remove
-    remove_alert_mqtt = re.compile(
-        r'\|alert\(\)\s*\.crit\(lambda: "anomaly_status" > 0\)\s*'
-        r'\.message\(.*?\)\s*\.noRecoveries\(\)\s*\.mqtt\(.*?\)\s*'
-        r'\.topic\(.*?\)\s*\.qos\(1\)', re.DOTALL
-    )
-    remove_alert_opcua = re.compile(
-        r'\|alert\(\)\s*\.crit\(lambda: "anomaly_status" > 0\)\s*'
-        r'\.message\(.*?wind_speed.*?grid_active_power.*?anomaly_status.*?\)\s*'
-        r'\.noRecoveries\(\)\s*\.post\(.*?opcua_alerts.*?\)\s*\.timeout\(30s\)',
-        re.DOTALL
-    )
-    # Define the new alert script to add
-    alert_mqtt_script = """
-    |alert()
-        .crit(lambda: "anomaly_status" > 0)
-        .message('Anomaly detected for wind speed: {{ index .Fields "wind_speed" }} Grid Active Power: {{ index .Fields "grid_active_power" }} Anomaly Status: {{ index .Fields "anomaly_status" }} ')
-        .noRecoveries()
-        .mqtt('my_mqtt_broker')
-        .topic('alerts/wind_turbine')
-        .qos(1)
-"""
-    alert_opcua_script = """
-    |alert()
-        .crit(lambda: "anomaly_status" > 0)
-        .message('Anomaly detected for wind speed: {{ index .Fields "wind_speed" }} Grid Active Power: {{ index .Fields "grid_active_power" }} Anomaly Status: {{ index .Fields "anomaly_status" }} ')
-        .noRecoveries()
-        .post('http://localhost:5000/opcua_alerts')
-        .timeout(30s)
-"""
-
-    try:
-        # Read the existing content of the .tick file
-        with open(file_path, 'r') as file:
-            content = file.read()
-
-        # Remove the specific alert section
-
-        content = remove_alert_mqtt.sub('', content)
-        logger.info("Removed MQTT alert pattern from the .tick file.")
-        content = remove_alert_opcua.sub('', content)
-        logger.info("Removed OPCUA alert pattern from the .tick file.")
-
-        # Append the new alert script
-        if setup == "mqtt":
-            content += alert_mqtt_script
-            logger.info("Added new MQTT alert script to the .tick file.")
-        elif setup == "opcua":
-            content += alert_opcua_script
-            logger.info("Added new OPCUA alert script to the .tick file.")
-        else:
-            logger.error("Invalid setup type. Use 'mqtt' or 'opcua'.")
-            return False
-
-        # Write the updated content back to the .tick file
-        with open(file_path, 'w') as file:
-            file.write(content)
-
-        logger.info("Alert configuration updated successfully.")
-        return True
-
-    except FileNotFoundError:
-        logger.error(f"File not found: {file_path}")
-        return False
-    except Exception as e:
-        logger.error(f"An error occurred: {e}")
-        return False
-
-def check_and_update_tick_script(script_path=None, setup=None):
-    """Step 1: Open tick script, update it with opcua and mqtt alerts, and return its content."""
-    try:
-        # First, ensure we're in the correct working directory
-        success, original_dir = check_and_set_working_directory(return_original=True)
-        if not success:
-            logger.error("✗ Failed to set correct working directory")
-            return None
-
-        if script_path is None:
-            # Use the tick_scripts subdirectory for the tick script
-            script_path = os.path.join(os.getcwd(), constants.WINDTURBINE_TICK_SCRIPT_PATH)
-
-        logger.info(f"Opening tick script at: {script_path}")
-
-        # Check if the tick script file exists
-        if not os.path.exists(script_path):
-            logger.error(f"✗ Tick script file not found at: {script_path}")
-            os.chdir(original_dir)  # Return to original directory before returning
-            return None
-
-        # Read the tick script file directly using the full path
-        with open(script_path, 'r') as file:
-            content = file.read()
-
-        script_filename = os.path.basename(script_path)
-        logger.info(f"✓ Successfully opened tick script ({len(content)} characters)")
-        logger.info(f"✓ Script file: {script_filename}")
-
-        # Update tick script with alert configurations based on setup parameter
-        if setup:
-            logger.info(f"\n--- Updating tick script with {setup} alert configuration ---")
-
-            # Update with specified setup
-            logger.info(f"Updating tick script with {setup} setup...")
-            success = remove_old_alert_in_tick_script(script_path, setup)
-
-            # Switch case for success/failure messaging
-            result_messages = {
-                True: f"✓ Successfully updated tick script with {setup} alerts",
-                False: f"✗ Failed to update tick script with {setup} alerts"
-            }
-            logger.info(result_messages[success])
-
-        else:
-            # Default behavior: no setup parameter provided, skip alert update
-            logger.info("\n--- No setup parameter provided, skipping alert configuration update ---")
-            logger.info("✓ Tick script opened without alert configuration changes")
-
-        # Read the updated content
-        with open(script_path, 'r') as file:
-            updated_content = file.read()
-
-        logger.info(f"✓ Tick script updated with alert configuration ({len(updated_content)} characters)")
-
-        # Return to original directory before returning the content
-        os.chdir(original_dir)
-        return updated_content
-
-    except FileNotFoundError:
-        logger.error(f"✗ Tick script file not found at: {script_path}")
-        os.chdir(original_dir)  # Return to original directory
-        return None
-    except Exception as e:
-        logger.error(f"✗ Error opening/updating tick script: {str(e)}")
-        os.chdir(original_dir)  # Return to original directory
-        return None
-
-
 def check_logs_for_pattern(container_name, pattern_type, timeout=300, interval=10, custom_pattern=None,
                           failure_patterns=None, case_sensitive=True):
     """Check container logs for a pattern while failing fast on known error signatures."""
@@ -1718,13 +1559,13 @@ def check_logs_for_alerts(container_name, input, timeout=300, interval=10):
     return check_logs_for_pattern(container_name, input, timeout, interval)
 
 
-def upload_udf_tar_package(sample_app=constants.WIND_SAMPLE_APP):
-    """Build and upload the UDF deployment tar package via the Docker ts-api endpoint.
+def upload_plugin_package(sample_app=constants.WIND_SAMPLE_APP):
+    """Build and upload the Core plugin package via the Docker TS API endpoint.
 
     Implements the documented workflow:
       cd apps/<sample_app>/time-series-analytics-config
-      tar cf <sample_app>.tar models/ tick_scripts/ udfs/
-      curl -X POST https://{HOST_IP}:3000/ts-api/udfs/package -F "file=@<sample_app>.tar" -k
+    tar cf <sample_app>.tar models/ plugin/
+    curl -X POST https://localhost:3000/ts-api/plugin/package -F "file=@<sample_app>.tar" -k
 
     Args:
         sample_app (str): Sample app name (e.g. constants.WIND_SAMPLE_APP).
@@ -1735,11 +1576,11 @@ def upload_udf_tar_package(sample_app=constants.WIND_SAMPLE_APP):
     import tarfile as _tarfile
     import tempfile as _tempfile
 
-    upload_endpoint = f"https://{HOST_IP}:3000/ts-api/udfs/package"
+    upload_endpoint = f"https://{HOST_IP}:3000/ts-api/plugin/package"
 
     success, original_dir = check_and_set_working_directory(return_original=True)
     if not success:
-        logger.error("Failed to set correct working directory for UDF tar upload.")
+        logger.error("Failed to set correct working directory for plugin tar upload.")
         return False
 
     tar_path = None
@@ -1755,15 +1596,18 @@ def upload_udf_tar_package(sample_app=constants.WIND_SAMPLE_APP):
             logger.error("Config directory not found: %s", config_path)
             return False
 
-        required_folders = ("udfs", "tick_scripts")
-        for folder in required_folders:
-            source = config_path / folder
-            if not source.exists() or not source.is_dir() or not any(source.iterdir()):
-                logger.error(
-                    "Required UDF folder '%s' is missing or empty under '%s'.",
-                    folder, config_path,
-                )
+        if sample_app == constants.WIND_SAMPLE_APP:
+            package_plugin = config_path / "plugin" / "__init__.py"
+            if not package_plugin.is_file():
+                logger.error("Core plugin entry point not found: %s", package_plugin)
                 return False
+            package_paths = [config_path / "plugin"]
+        else:
+            package_paths = [config_path / "udfs", config_path / "tick_scripts"]
+            for source in package_paths:
+                if not source.exists() or not source.is_dir() or not any(source.iterdir()):
+                    logger.error("Required UDF folder '%s' is missing or empty.", source)
+                    return False
 
         if sample_app == constants.MULTIMODAL_SAMPLE_APP:
             tar_name = "weld_anomaly_detector.tar"
@@ -1777,12 +1621,21 @@ def upload_udf_tar_package(sample_app=constants.WIND_SAMPLE_APP):
             os.unlink(tar_path)
 
         with _tarfile.open(tar_path, "w") as tar:
-            for folder in required_folders:
-                tar.add(config_path / folder, arcname=folder)
-                logger.info("Added required '%s' folder to tar archive.", folder)
+            for source in package_paths:
+                archive_name = str(source.relative_to(config_path))
+                tar.add(
+                    source,
+                    arcname=archive_name,
+                    filter=lambda member: None if "__pycache__" in member.name.split("/") or member.name.endswith(".pyc") else member,
+                )
+                logger.info("Added required '%s' path to tar archive.", archive_name)
             models_source = config_path / "models"
             if models_source.exists() and models_source.is_dir() and any(models_source.iterdir()):
-                tar.add(models_source, arcname="models")
+                tar.add(
+                    models_source,
+                    arcname="models",
+                    filter=lambda member: None if "__pycache__" in member.name.split("/") or member.name.endswith(".pyc") else member,
+                )
                 logger.info("Added optional 'models' folder to tar archive.")
             else:
                 logger.debug("Skipping absent/empty optional 'models' folder.")
@@ -1884,34 +1737,7 @@ def update_config_file(ingestion_type="opcua"):
             os.chdir(original_dir)  # Return to original directory before returning
             return False
 
-        # Step 3: Open and update tick script with correct configuration
-        script_content = check_and_update_tick_script(setup=ingestion_type)
-        if script_content is None:
-            logger.error(f"✗ Failed to open/update tick script for {ingestion_type.upper()}")
-            os.chdir(original_dir)  # Return to original directory before returning
-            return False
-        logger.info(f"✓ {ingestion_type.upper()} tick script configuration completed successfully")
-
-        # Step 4: Navigate to the correct time-series-analytics-config directory
-        config_dir = constants.WINDTURBINE_CONFIG_DIR
-        if os.path.exists(config_dir):
-            os.chdir(config_dir)
-            logger.debug(f"Changed to directory: {os.getcwd()}")
-        else:
-            logger.error(f"✗ Configuration directory not found: {config_dir}")
-            os.chdir(original_dir)
-            return False
-
-        # Step 5: Create the directory and copy files
-        os.makedirs('windturbine_anomaly_detector', exist_ok=True)
-        result = common_utils.exec_command(['cp', '-r', 'models', 'tick_scripts', 'udfs', 'windturbine_anomaly_detector/.'], check=True)
-        if result.stdout:
-            logger.info("Files copied successfully to 'windturbine_anomaly_detector' directory.")
-        elif result.stderr:
-            logger.error(f"Error copying files: {result.stderr}")
-
-        logger.info(f"current directory: {os.getcwd()}")
-        logger.info("Starting the curl command to update the configuration...")
+        logger.info("Applying %s alert mode through Core trigger configuration.", ingestion_type.upper())
 
         # Step 5: Send configuration update using curl to Docker-based service with retries
         if ingestion_type == "opcua":
@@ -1921,7 +1747,7 @@ def update_config_file(ingestion_type="opcua"):
                 "-H", "accept: application/json",
                 "-H", "Content-Type: application/json",
                 "-d", json.dumps({
-                    "udfs": {
+                    "plugin": {
                         "name": "windturbine_anomaly_detector",
                         "models": "windturbine_anomaly_detector.pkl"
                     },
@@ -1941,7 +1767,7 @@ def update_config_file(ingestion_type="opcua"):
                 "-H", "accept: application/json",
                 "-H", "Content-Type: application/json",
                 "-d", json.dumps({
-                    "udfs": {
+                    "plugin": {
                         "name": "windturbine_anomaly_detector",
                         "models": "windturbine_anomaly_detector.pkl"
                     },
@@ -2021,17 +1847,17 @@ def execute_gpu_config_curl(device="gpu", sample_app=constants.WIND_SAMPLE_APP):
             logger.error(f"Unknown sample_app '{sample_app}'. Available apps: {list(constants.SAMPLE_APPS_CONFIG.keys())}")
             return False
 
-        udf_name = app_config.get("udf")
+        plugin_name = app_config.get("plugin")
         model_name = app_config.get("model")
-        if not udf_name or not model_name:
+        if not plugin_name or not model_name:
             logger.error(
-                f"Invalid app configuration for '{sample_app}'. Missing required keys 'udf' or 'model'."
+                f"Invalid app configuration for '{sample_app}'. Missing required keys 'plugin' or 'model'."
             )
             return False
 
         gpu_config = {
-            "udfs": {
-                "name": udf_name,
+            "plugin": {
+                "name": plugin_name,
                 "models": model_name,
                 "device": device
             },
@@ -2045,7 +1871,7 @@ def execute_gpu_config_curl(device="gpu", sample_app=constants.WIND_SAMPLE_APP):
 
         # Post configuration to the time-series analytics API
         curl_command = [
-            "curl", "-k", "-X", "POST",
+            "curl", "--fail", "-k", "-X", "POST",
             f"https://{HOST_IP}:3000/ts-api/config",
             "-H", "accept: application/json",
             "-H", "Content-Type: application/json",
@@ -2071,56 +1897,43 @@ def execute_gpu_config_curl(device="gpu", sample_app=constants.WIND_SAMPLE_APP):
         return False
 
 # Idempotent helpers to ensure the UDF loaded in TSAM matches the alert mode the caller needs.
-def _kapacitor_task_alert_mode_matches(alert_mode):
-    """Return True iff Kapacitor's loaded windturbine_anomaly_detector task is
-    currently executing the TICK for the given alert_mode ("mqtt" or "opcua").
-    Looks at the live task definition served by Kapacitor's REST API rather
-    than the .tick file on the test host, because TSAM uses its own copy of
-    the UDF package (only ``upload_udf_tar_package`` ships a new one).
-    Returns False on any error so the caller falls through to a re-upload
-    (safer than a false positive that skips needed remediation).
-    """
+def _core_trigger_alert_mode_matches(alert_mode):
+    """Return True when the TS API config already uses the requested alert mode."""
     if alert_mode not in ("mqtt", "opcua"):
         return False
     tsam_name = constants.CONTAINERS["time_series_analytics"]["name"]
     try:
         result = common_utils.exec_command(
             ["docker", "exec", tsam_name,
-             "curl", "-s", f"http://{HOST_IP}:9092/kapacitor/v1/tasks/windturbine_anomaly_detector"],
+             "curl", "-fsS", "http://localhost:5000/config"],
             capture_output=True, text=True, timeout=15,
         )
         if result.returncode != 0:
             return False
-        body = result.stdout or ""
+        alerts = (json.loads(result.stdout or "{}").get("alerts") or {})
         if alert_mode == "mqtt":
-            return ("my_mqtt_broker" in body) and ("opcua_alerts" not in body)
-        return ("opcua_alerts" in body) and ("my_mqtt_broker" not in body)
-    except Exception as ex:
-        logger.warning("[reset_loaded_udf_to] Kapacitor introspection failed: %s", ex)
+            return bool(alerts.get("mqtt")) and not bool(alerts.get("opcua"))
+        return bool(alerts.get("opcua")) and not bool(alerts.get("mqtt"))
+    except Exception as exc:
+        logger.warning("[reset_loaded_plugin_to] TS API config lookup failed: %s", exc)
         return False
 
 
-def reset_loaded_udf_to(alert_mode, sample_app=constants.WIND_SAMPLE_APP):
-    """Idempotently ensure TSAM's loaded UDF package and config match alert_mode (mqtt/opcua), rewriting TICK and re-uploading only if needed."""
+def reset_loaded_plugin_to(alert_mode, sample_app=constants.WIND_SAMPLE_APP):
+    """Ensure the loaded Core plugin config matches the requested alert mode."""
     if alert_mode not in ("mqtt", "opcua"):
-        logger.error(f"[reset_loaded_udf_to] Invalid alert_mode '{alert_mode}'")
+        logger.error(f"[reset_loaded_plugin_to] Invalid alert_mode '{alert_mode}'")
         return False
 
-    if _kapacitor_task_alert_mode_matches(alert_mode):
-        logger.info(f"[reset_loaded_udf_to] Kapacitor already in '{alert_mode}' mode; skipping re-upload")
+    if _core_trigger_alert_mode_matches(alert_mode):
+        logger.info(f"[reset_loaded_plugin_to] Core trigger already in '{alert_mode}' mode")
         return True
 
-    logger.info(f"[reset_loaded_udf_to] Loaded UDF != '{alert_mode}'; rewriting TICK + re-uploading tar")
-    if check_and_update_tick_script(setup=alert_mode) is None:
-        logger.error(f"[reset_loaded_udf_to] Failed to rewrite TICK to '{alert_mode}'")
-        return False
-    if not upload_udf_tar_package(sample_app):
-        logger.error(f"[reset_loaded_udf_to] Failed to re-upload UDF tar for '{alert_mode}'")
-        return False
+    logger.info(f"[reset_loaded_plugin_to] Applying '{alert_mode}' through Core trigger configuration")
     if not update_config_file(alert_mode):
-        logger.error(f"[reset_loaded_udf_to] Failed to POST '{alert_mode}' config")
+        logger.error(f"[reset_loaded_plugin_to] Failed to POST '{alert_mode}' config")
         return False
-    logger.info(f"[reset_loaded_udf_to] Reset to '{alert_mode}' completed")
+    logger.info(f"[reset_loaded_plugin_to] Reset to '{alert_mode}' completed")
     return True
 
 def validate_mqtt_alert_system(sample_app=constants.WIND_SAMPLE_APP):
@@ -2150,7 +1963,7 @@ def validate_mqtt_alert_system(sample_app=constants.WIND_SAMPLE_APP):
 
     # Step 2: Check container logs for alert pattern using common_utils for proper weld support
     logger.info(f"\nStep 2: Checking container logs for {alert_type.upper()} alert pattern...")
-    logs_validation = common_utils.check_logs_for_alerts(constants.CONTAINERS["time_series_analytics"]["name"], alert_type, timeout=constants.WIND_TURBINE_ALERT_LOG_TIMEOUT, interval=5)
+    logs_validation = common_utils.check_logs_for_alerts(constants.CONTAINERS["influxdb"]["name"], alert_type, timeout=constants.WIND_TURBINE_ALERT_LOG_TIMEOUT, interval=5)
     if not logs_validation:
         logger.error(f"✗ Step 2 FAILED: {alert_type.upper()} alert pattern not found in container logs")
         return False
@@ -2164,27 +1977,17 @@ def validate_opcua_alert_system():
     logger.info("=== Docker-based OPC UA Alert System Validation ===")
     logger.info(f"Starting validation from directory: {os.getcwd()}")
 
-    # Step 1: Configure OPC UA alert in TICK script only (no config POST yet)
-    logger.info("\nStep 1: Configuring OPC UA alert in TICK script...")
-    tick_result = check_and_update_tick_script(setup="opcua")
-    if tick_result is None:
-        logger.error("✗ Step 1 FAILED: Tick script update failed")
-        return False
-    logger.info("✓ Step 1 PASSED: Tick script updated successfully")
-
-    # Step 2: Upload the UDF deployment package (must happen before config POST)
-    logger.info("\nStep 2: Uploading UDF deployment package...")
-    upload_result = upload_udf_tar_package(constants.WIND_SAMPLE_APP)
+    logger.info("\nStep 1: Uploading Core plugin package...")
+    upload_result = upload_plugin_package(constants.WIND_SAMPLE_APP)
     if not upload_result:
-        logger.error("✗ Step 2 FAILED: UDF deployment package upload failed")
+        logger.error("✗ Step 1 FAILED: Core plugin package upload failed")
         return False
-    logger.info("✓ Step 2 PASSED: UDF deployment package uploaded successfully")
+    logger.info("✓ Step 1 PASSED: Core plugin package uploaded successfully")
 
-    # Step 3: Post the OPC UA config to TSAM (triggers TSAM restart)
-    logger.info("\nStep 3: Configuring OPC UA alert in config.json...")
+    logger.info("\nStep 2: Configuring OPC UA alert through Core trigger config...")
     update_config_setup = update_config_file("opcua")
     if not update_config_setup:
-        logger.error("✗ Step 3 FAILED: OPC UA alerts configuration setup failed")
+        logger.error("✗ Step 2 FAILED: OPC UA alerts configuration setup failed")
         return False
 
     # Step 4: Restart OPC UA server container
@@ -2212,7 +2015,7 @@ def validate_opcua_alert_system():
     # Step 5: Poll logs immediately after restart instead of sleeping a fixed window.
     logger.info("\nStep 5: Polling container logs for OPC UA alert pattern...")
     logs_validation = check_logs_for_alerts(
-        constants.CONTAINERS["time_series_analytics"]["name"],
+        constants.CONTAINERS["influxdb"]["name"],
         "opcua",
         timeout=max(
             constants.WIND_TURBINE_OPCUA_ALERT_SETTLE,
@@ -2228,45 +2031,23 @@ def validate_opcua_alert_system():
     return True
 
 def get_influxdb_credentials():
-    """Fetch INFLUXDB_USERNAME and INFLUXDB_PASSWORD from env file"""
+    """Return the Core token in a credentials-compatible tuple."""
     try:
-        env_path = os.path.join(constants.EDGE_AI_SUITES_DIR, ".env")
-        logger.info(f"Fetching InfluxDB credentials from: {env_path}")
-
-        # Expand environment variables in the file path
-        expanded_path = os.path.expandvars(env_path)
-
-        # Read the existing file
-        with open(expanded_path, 'r') as file:
-            lines = file.readlines()
-
-        # Extract the INFLUXDB_USERNAME and INFLUXDB_PASSWORD
-        influxdb_username = None
-        influxdb_password = None
-
-        for line in lines:
-            line = line.strip()
-            if line.startswith('INFLUXDB_USERNAME='):
-                influxdb_username = line.split('=', 1)[1]
-            elif line.startswith('INFLUXDB_PASSWORD='):
-                influxdb_password = line.split('=', 1)[1]
-
-        influxdb_username = os.environ.get("INFLUXDB_USERNAME", influxdb_username)
-        influxdb_password = os.environ.get("INFLUXDB_PASSWORD", influxdb_password)
-
-        # Note: Not logging credentials for security reasons
-        logger.info("Successfully retrieved InfluxDB credentials from .env file")
-
-        return influxdb_username, influxdb_password
+        token_path = Path(constants.EDGE_AI_SUITES_DIR) / ".secrets" / "admin-token.json"
+        with token_path.open("r", encoding="utf-8") as token_file:
+            token = json.load(token_file).get("token")
+        if not token:
+            raise ValueError("Core admin token is missing")
+        return "token", token
     except FileNotFoundError:
-        logger.error(f"File not found: {env_path}")
+        logger.error("Core admin token file was not found")
         return None, None
     except Exception as e:
-        logger.error(f"An unexpected error occurred: {e}")
+        logger.error("Unable to read Core admin token: %s", e)
         return None, None
 
-def execute_influxdb_commands(container_name="ia-influxdb", measurement=None):
-    """Execute InfluxDB commands inside the InfluxDB container and return data."""
+def execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["name"], measurement=None):
+    """Query the selected Core measurements through its bundled CLI."""
     logger.info(f"Executing InfluxDB commands in container '{container_name}'...")
     try:
         # Step 1: Check InfluxDB container existence
@@ -2282,32 +2063,25 @@ def execute_influxdb_commands(container_name="ia-influxdb", measurement=None):
             logger.info("Failed to get InfluxDB credentials")
             return None
 
-        # Step 3: Execute InfluxDB commands inside the container
+        # Step 3: Query measurements through the Core SQL CLI.
         if measurement:
-            safe_measurement = common_utils.validate_influx_measurement(measurement.replace("_", "-"))
-            query_part = f"SELECT * FROM \"{safe_measurement}\" LIMIT 5"  # nosec B608 - measurement is validated
-            verify_tables = [safe_measurement]
+            verify_tables = [common_utils.validate_influx_measurement(measurement.replace("_", "-"))]
         else:
-            # Default wind turbine queries for backward compatibility
-            query_part = f"SELECT * FROM \"{constants.WIND_TURBINE_INGESTED_TOPIC}\" LIMIT 5; SELECT * FROM \"{constants.WIND_TURBINE_ANALYTICS_TOPIC}\" LIMIT 5"  # nosec B608 - both measurements are constants
             verify_tables = [constants.WIND_TURBINE_INGESTED_TOPIC, constants.WIND_TURBINE_ANALYTICS_TOPIC]
-        influx_execute = f"SHOW MEASUREMENTS; {query_part}"
-
-        exec_command = [
-            "docker", "exec", container_name,
-            "influx", "-username", influxdb_username, "-password", influxdb_password,
-            "-database", "datain", "-execute", influx_execute
-        ]
-        logger.info(f"Executing command: 'SHOW MEASUREMENTS; {query_part}' inside {container_name} container with redacted credentials.")
-
-        result = common_utils.exec_command(exec_command, capture_output=True, text=True)
-
-        if result.returncode != 0:
-            logger.info(f"Command failed with return code {result.returncode}")
-            logger.info(f"Error: {result.stderr}")
-            return None
-
-        response = result.stdout.strip()
+        responses = []
+        for table in verify_tables:
+            result = common_utils.exec_command(
+                ["docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+                 "influxdb3", "query", "--database", "datain",
+                 f'SELECT * FROM "{table}" LIMIT 5'],
+                capture_output=True, text=True,
+                env={**os.environ, "INFLUXDB3_AUTH_TOKEN": influxdb_password},
+            )
+            if result.returncode != 0:
+                logger.error("Core query failed: %s", result.stderr)
+                return None
+            responses.append(result.stdout.strip())
+        response = "\n".join(responses)
         logger.info("Query results:")
         logger.info(response)
 
@@ -2351,21 +2125,25 @@ def verify_influxdb_retention_docker(response=None, container_name=constants.CON
         # Step 3: Execute InfluxDB query to get the earliest time value
         influx_execute = f"SELECT time, wind_speed FROM \"{constants.WIND_TURBINE_INGESTED_TOPIC}\" ORDER BY time ASC LIMIT 1"  # nosec B608 - measurement is a constant
         exec_command = [
-            "docker", "exec", container_name,
-            "influx", "-username", influxdb_username, "-password", influxdb_password,
-            "-database", "datain", "-execute", influx_execute
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", "datain",
+            "--format", "json", influx_execute
         ]
         logger.info(f"Executing InfluxDB query inside container '{container_name}': '{influx_execute}' with redacted credentials.")
-        result = common_utils.exec_command(exec_command, capture_output=True, text=True)
+        result = common_utils.exec_command(
+            exec_command,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": influxdb_password},
+        )
 
         if result.returncode != 0:
             logger.info(f"Command failed with return code {result.returncode}")
             logger.info(f"Error: {result.stderr}")
             return None, False
 
-        # Parse the time value from line 4 of the output (equivalent to awk 'NR==4 {print $1}')
-        output_lines = result.stdout.strip().split('\n')
-        time_value = output_lines[3].split()[0] if len(output_lines) >= 4 else ""
+        rows = json.loads(result.stdout or "[]")
+        time_value = rows[0].get("time") if rows else None
         if time_value:
             logger.info(f"First time value in '{constants.WIND_TURBINE_INGESTED_TOPIC}': {time_value}")
             return time_value, True
@@ -4053,14 +3831,14 @@ def check_multimodal_mqtt_topic_data(topic, broker_host="localhost", broker_port
         return False
 
 
-def check_influxdb_data_with_auth(measurement, database="datain", container_name="ia-influxdb", username="", password="", timeout=30):  # nosec B107 - empty default requires callers to provide credentials
+def check_influxdb_data_with_auth(measurement, database="datain", container_name=constants.CONTAINERS["influxdb"]["name"], username="token", password="", timeout=30):
     """
     Check if data exists in InfluxDB measurement with authentication
 
     Args:
         measurement (str): The measurement name to check
         database (str): The database name (default: "datain")
-        container_name (str): The InfluxDB container name (default: "ia-influxdb")
+        container_name (str): The combined TS/Core container name
         username (str): InfluxDB username
         password (str): InfluxDB password
         timeout (int): Timeout in seconds (default: 30)
@@ -4075,26 +3853,25 @@ def check_influxdb_data_with_auth(measurement, database="datain", container_name
             logger.warning(f"Container {container_name} is not running")
             return False
 
-        # Execute InfluxDB query with authentication
+        token = password or get_influxdb_credentials()[1]
         query_cmd = [
-            "docker", "exec", container_name,
-            "influx", "-database", database,
-            "-username", username, "-password", password,
-            "-execute", f"SELECT COUNT(*) FROM \"{measurement}\" LIMIT 1"  # nosec B608 - measurement is validated
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", database,
+            "--format", "json", f'SELECT COUNT(*) AS count FROM "{measurement}"'
         ]
 
         result = common_utils.exec_command(
             query_cmd,
             capture_output=True,
             text=True,
-            timeout=timeout
+            timeout=timeout,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": token},
         )
 
         if result.returncode == 0:
-            output = result.stdout.strip()
-            logger.info(f"InfluxDB query output: {output}")
-            # Check if the output contains any count > 0
-            if "count" in output.lower() and any(char.isdigit() and char != '0' for char in output):
+            rows = json.loads(result.stdout or "[]")
+            logger.info("Core query rows: %s", rows)
+            if rows and int(rows[0].get("count", 0)) > 0:
                 logger.info(f"Data found in measurement: {measurement}")
                 return True
             else:
@@ -4115,14 +3892,14 @@ def check_influxdb_data_with_auth(measurement, database="datain", container_name
 def query_influxdb_measurement_with_auth(
     measurement,
     database="datain",
-    container_name="ia-influxdb",
-    username="",
-    password="",  # nosec B107 - empty default requires callers to provide credentials
+    container_name=constants.CONTAINERS["influxdb"]["name"],
+    username="token",
+    password="",
     limit=3,
     timeout=30,
     order_by_time_desc=False,
 ):
-    """Fetch rows from an InfluxDB measurement using the CLI with authentication."""
+    """Fetch rows from an InfluxDB 3 Core table using its SQL CLI."""
     query_result = {
         "success": False,
         "records": [],
@@ -4140,18 +3917,21 @@ def query_influxdb_measurement_with_auth(
             return query_result
 
         order_clause = " ORDER BY time DESC" if order_by_time_desc else ""
-        query = f'SELECT * FROM "{measurement}"{order_clause} LIMIT {limit}'  # nosec B608 - measurement and limit are validated
+        query = f'SELECT * FROM "{measurement}"{order_clause} LIMIT {limit}'
+        token = password or get_influxdb_credentials()[1]
         cmd = [
-            "docker", "exec", container_name,
-            "influx",
-            "-database", database,
-            "-username", username,
-            "-password", password,
-            "-format", "json",
-            "-execute", query,
+            "docker", "exec", "-e", "INFLUXDB3_AUTH_TOKEN", container_name,
+            "influxdb3", "query", "--database", database,
+            "--format", "json", query,
         ]
 
-        result = common_utils.exec_command(cmd, capture_output=True, text=True, timeout=timeout)
+        result = common_utils.exec_command(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={**os.environ, "INFLUXDB3_AUTH_TOKEN": token},
+        )
         query_result["raw_output"] = result.stdout.strip()
 
         if result.returncode != 0:
@@ -4160,19 +3940,9 @@ def query_influxdb_measurement_with_auth(
             logger.error(query_result["error"])
             return query_result
 
-        json_payload = _extract_json_payload(query_result["raw_output"])
-        if not json_payload:
-            query_result["error"] = "InfluxDB response did not contain JSON payload"
-            logger.error(query_result["error"])
-            return query_result
-
-        data = json.loads(json_payload)
-        series = data.get("results", [{}])[0].get("series", [])
-        if series:
-            columns = series[0].get("columns", [])
-            values = series[0].get("values", [])
-            query_result["records"] = [dict(zip(columns, row)) for row in values]
-            query_result["success"] = bool(query_result["records"])
+        query_result["records"] = json.loads(query_result["raw_output"] or "[]")
+        if query_result["records"]:
+            query_result["success"] = True
         else:
             query_result["error"] = f"No data returned for measurement {measurement}"
             logger.warning(query_result["error"])
@@ -4424,7 +4194,7 @@ def execute_multimodal_gpu_config_curl(config, device="gpu"):
 
         # Update device configuration
         gpu_config = copy.deepcopy(config)
-        gpu_config["udfs"]["device"] = device
+        gpu_config["plugin"]["device"] = device
 
         # Convert to JSON
         gpu_config_json = json.dumps(gpu_config)
@@ -5309,7 +5079,7 @@ def validate_container_logs_common(container_list, critical_containers=None):
     logger.info("Validating container logs for critical errors")
 
     if critical_containers is None:
-        critical_containers = ["ia-influxdb", "ia-time-series-analytics-microservice", "ia-telegraf"]
+        critical_containers = [constants.CONTAINERS["influxdb"]["name"], "ia-time-series-analytics-microservice", "ia-telegraf"]
 
     running_critical_containers = [c for c in critical_containers if container_is_running(c)]
 
@@ -5917,7 +5687,7 @@ def execute_dlstreamer_pipeline_activation(device="GPU",
 
 
 
-def execute_influxdb_commands_multimodal(container_name="ia-influxdb", database="datain", limit=5):
+def execute_influxdb_commands_multimodal(container_name=constants.CONTAINERS["influxdb"]["name"], database="datain", limit=5):
     """
     Execute InfluxDB commands inside the InfluxDB container for the multimodal
     weld-defect-detection deployment and return query output.
@@ -5930,7 +5700,7 @@ def execute_influxdb_commands_multimodal(container_name="ia-influxdb", database=
         select * from "vision-weld-classification-results" # DL Streamer Pipeline Server
 
     Args:
-        container_name (str): InfluxDB container name (default: "ia-influxdb").
+        container_name (str): Combined TS/Core container name.
         database (str): InfluxDB database to query (default: "datain").
         limit (int): Row limit for SELECT queries.
 

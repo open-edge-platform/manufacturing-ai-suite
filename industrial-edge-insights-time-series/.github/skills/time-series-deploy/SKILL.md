@@ -115,8 +115,8 @@ Relative to `<skill-dir>`:
    and the helper scripts read `.env` from the current directory.
    If no checkout exists, stop and offer the **Clone source code** commands
    from [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).
-2. Confirm `.env` exists and required creds (`INFLUXDB_USERNAME/PASSWORD`,
-   `VISUALIZER_GRAFANA_USER/PASSWORD`) are set — ask the user rather than
+2. Confirm `.env` exists and required creds (`VISUALIZER_GRAFANA_USER/PASSWORD`)
+  are set — ask the user rather than
    inventing values.
    For `MCP=true`, also confirm `MCP_USERNAME` and `MCP_PASSWORD` are set
    in the process environment or local configuration. Never print them.
@@ -180,9 +180,9 @@ stopping at the first failing check. Known doc-only prerequisites:
   `BENCHMARK_TOTAL_PTS`, which the wind-turbine UDFs apply **per stream**
   (counted per `source`). For *N points per stream* pass `N` unchanged; the
   total processed is `N * num_of_streams`. The benchmarking doc's advice to
-  pass `N * num_of_streams` conflicts with the UDF code — follow the code and
+  pass `N * num_of_streams` conflicts with the plugin code — follow the code and
   mention the discrepancy in your report. For `batch`, confirm the app
-  package has batch UDF artifacts.
+  package has batch plugin artifacts.
 - **System metrics** (`INCLUDE=validation`): Telegraf runs as `root`; only
   verified for `wind-turbine-anomaly-detection` (system-metrics doc).
 - **UDF on GPU**: after deployment, follow **Running User Defined

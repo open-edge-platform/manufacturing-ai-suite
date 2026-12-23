@@ -70,6 +70,11 @@ def parse_args():
     return a_p.parse_args()
 
 
+def _wait_for_stop():
+    while True:
+        time.sleep(1)
+
+
 def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-data"):
     """
     Stream CSV files from a folder
@@ -78,6 +83,9 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
 
     print(f"\nMQTT Topic - {topic}\nSubsample - {subsample}\nSampling Rate - \
           {sampling_rate}\nFolder Name - {folder_name}\n")
+    if sampling_rate <= 0 or subsample <= 0:
+        raise ValueError("sampling_rate and subsample must be greater than zero")
+
     jencoder = json.JSONEncoder()
     # Read all CSV files from the folder
     csv_files = sorted(glob.glob(os.path.join(folder_name, '*.csv')))
@@ -114,7 +122,6 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
                         continue
                     try:
                         msg = jencoder.encode({**{col: row[col] for col in columns}, 'source': source, 'filename': filename_only})
-                        print("Publishing message %s", msg)
                         mqttc.publish(topic, msg)
                     except (ValueError, IndexError):
                         print(f"Skipping row {row_served}- {row} due to ValueError: {ValueError} \
@@ -130,8 +137,7 @@ def stream_csv(mqttc, topic, subsample, sampling_rate, folder_name="/simulation-
             break
     if continuous_simulator_ingestion == "false":
         print("End of data reached.")
-        while True:
-            time.sleep(1)
+        _wait_for_stop()
 
 
 def send_json_cb(instance_id, host, port, topic, data, qos, service):

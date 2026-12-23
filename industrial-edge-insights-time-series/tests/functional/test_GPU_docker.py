@@ -49,7 +49,7 @@ def _run_gpu_config_test(context, ingestion_type):
     docker_utils.wait_until_service_ready(
         timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT, accept_503=False
     )
-    logger.info(f"Grace period {constants.WIND_TURBINE_GPU_RESTART_GRACE}s for kapacitor UDF to bind GPU...")
+    logger.info(f"Grace period {constants.WIND_TURBINE_GPU_RESTART_GRACE}s for the Processing Engine trigger to apply GPU configuration...")
     time.sleep(constants.WIND_TURBINE_GPU_RESTART_GRACE)
 
     logger.info("Verifying sklearnex actually accelerated on GPU...")
