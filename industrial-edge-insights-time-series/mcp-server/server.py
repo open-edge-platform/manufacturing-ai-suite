@@ -270,7 +270,7 @@ class Backend:
             raise AnalyticsError("InfluxDB Core unavailable; check connectivity and token") from error
 
     async def query_core_sql(self, statement: str) -> list[dict[str, Any]]:
-        """Query Core's trigger system table and normalize its JSON result rows."""
+        """Execute read-only Core SQL and normalize its JSON result rows."""
         response = await self.core_request(
             "POST",
             "/api/v3/query_sql",
@@ -279,19 +279,19 @@ class Backend:
         try:
             payload = response.json()
         except ValueError as error:
-            raise ToolError("InfluxDB Core returned invalid trigger status data") from error
+            raise ToolError("InfluxDB Core returned invalid SQL query data") from error
 
         if isinstance(payload, list):
             return [row for row in payload if isinstance(row, dict)]
         if not isinstance(payload, dict):
-            raise ToolError("InfluxDB Core returned unexpected trigger status data")
+            raise ToolError("InfluxDB Core returned unexpected SQL query data")
         if "error" in payload:
-            raise ToolError("InfluxDB Core could not return trigger status")
+            raise ToolError("InfluxDB Core could not return SQL query data")
 
         rows = []
         results = payload.get("results", [])
         if not isinstance(results, list):
-            raise ToolError("InfluxDB Core returned unexpected trigger status data")
+            raise ToolError("InfluxDB Core returned unexpected SQL query data")
         for result in results:
             if not isinstance(result, dict):
                 continue
@@ -349,10 +349,17 @@ class Backend:
                 )
                 response.raise_for_status()
                 rows = response.json()
-            except httpx.HTTPError as error:
-                LOGGER.warning("InfluxDB query failed (%s)", type(error).__name__)
+            except httpx.HTTPStatusError as error:
+                code = error.response.status_code
+                LOGGER.warning("InfluxDB Core InfluxQL query returned HTTP %s", code)
                 raise ToolError(
-                    "InfluxDB query failed; check database connectivity and token"
+                    f"InfluxDB Core query failed (HTTP {code}); "
+                    "check query compatibility and database access"
+                ) from error
+            except httpx.RequestError as error:
+                LOGGER.warning("InfluxDB Core query unavailable (%s)", type(error).__name__)
+                raise ToolError(
+                    "InfluxDB Core unavailable; check connectivity and token"
                 ) from error
             except ValueError as error:
                 raise ToolError("InfluxDB returned invalid JSON") from error
@@ -404,6 +411,9 @@ class Backend:
                     for path in sorted(root.rglob("*")):
                         if path.is_symlink():
                             raise ToolError("Application packages must not contain symbolic links")
+                        relative_parts = path.relative_to(config_dir).parts
+                        if "__pycache__" in relative_parts or path.suffix == ".pyc":
+                            continue
                         if path.is_file():
                             total_size += path.stat().st_size
                             if total_size > 95 * 1024 * 1024:
@@ -552,18 +562,13 @@ class Backend:
     ) -> dict[str, Any]:
         """List sources observed in a UTC window (default 30 minutes, maximum 24 hours)."""
         window = Window.resolve(start_time, end_time, None)
-        rows = (
-            await self.query(
-                [
-                    # Constants, normalized UTC times, integer limits; source uses bind parameters.
-                    f'SELECT last("wind_speed") AS "last_wind_speed" '  # nosec B608
-                    f'FROM "{RAW_MEASUREMENT}" '
-                    f'WHERE {window.clause} GROUP BY "source" '
-                    f"SLIMIT {page_size + 1} SOFFSET {(page - 1) * page_size}"
-                ],
-                window,
-            )
-        )[0]
+        statement = (
+            f'SELECT DISTINCT "source" AS "source" FROM "{RAW_MEASUREMENT}" '  # nosec B608
+            f"WHERE time >= '{window.start_time.isoformat()}'::TIMESTAMP "
+            f"AND time < '{window.end_time.isoformat()}'::TIMESTAMP "
+            f'ORDER BY "source" LIMIT {page_size + 1} OFFSET {(page - 1) * page_size}'
+        )
+        rows = await self.query_core_sql(statement)
         return self.page_result(rows, window, page, page_size)
 
     @staticmethod

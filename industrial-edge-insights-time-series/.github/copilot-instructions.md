@@ -15,9 +15,9 @@ as short pointers to this file.
 
 Industrial Edge Insights - Time Series demonstrates time-series anomaly
 detection use cases, currently **wind turbine anomaly detection**, by
-ingesting sensor data via **MQTT** or **OPC-UA**, running it through a
-Time-Series Analytics Microservice (TICKscript/UDF-based), storing results in
-InfluxDB, and visualizing them in Grafana. It ships as a Docker Compose stack
+ingesting sensor data via **MQTT** or **OPC-UA**, running it through the
+Time-Series Analytics Microservice's InfluxDB 3 Core Processing Engine plugin,
+storing results in InfluxDB, and visualizing them in Grafana. It ships as a Docker Compose stack
 (Helm/Kubernetes deployment is no longer supported). The repo is structured to
 support additional sample apps under `apps/` in the future (today only
 `wind-turbine-anomaly-detection` is registered). Deeper user docs live under
@@ -72,13 +72,14 @@ raw commands ad hoc.
   alphanumeric, 10+ characters, at least one letter and one digit).
 - `TIME_SERIES_MCP_IMAGE` — optional MCP image repository, default
   `industrial-edge-insights-time-series-mcp`; tag `2026.1.0`.
-- MCP backend settings are supplied by the overlay. Native Kapacitor task APIs
-  support running-task status. Complete stop requires a microservice
-  `/stop_pipeline` endpoint that shuts down the daemon; task-only images must be rebuilt.
-  Status reports `stopped` while the configured daemon is down; start retains config.
-- MCP queries use the analytics service's embedded InfluxDB 3 Core endpoint on
-  port `8181`, the `INFLUXDB_DBNAME` database, and the `INFLUXDB3_AUTH_TOKEN`
-  loaded from `.secrets/admin-token.json` by Makefile deployment recipes.
+- MCP uploads assets through the analytics `/plugin/package` endpoint and applies
+  configuration through `/config`. It reads selected-task state from Core's
+  `system.processing_engine_triggers` table and disables the task through Core's
+  processing-engine trigger API; it does not shut down the daemon or ingestion.
+- MCP queries the embedded InfluxDB 3 Core service on port `8181` using the
+  `INFLUXDB_DBNAME` database and shared admin token from `.secrets/admin-token.json`.
+  Fixed analytics queries use Core's InfluxQL compatibility endpoint; source and
+  trigger-state queries use `/api/v3/query_sql`.
 
 ## Useful Commands
 
@@ -97,7 +98,9 @@ make down MCP=true                   # Remove an MCP deployment
 
 For MCP setup, verified TLS, tool contracts, and lifecycle warnings, read
 [`docs/user-guide/how-to-guides/use-mcp-server.md`](../docs/user-guide/how-to-guides/use-mcp-server.md).
-Focused MCP tests live in `tests/mcp/`; use their instructions in `tests/README.md`.
+MCP lifecycle and query coverage is exercised by `run_mcp_pipeline_flow` in
+`tests/utils/docker_utils.py`, called from the wind-turbine functional tests.
+Use the instructions in `tests/README.md` to run those integration checks.
 
 See
 [`.github/skills/time-series-deploy/references/command-reference.md`](skills/time-series-deploy/references/command-reference.md)

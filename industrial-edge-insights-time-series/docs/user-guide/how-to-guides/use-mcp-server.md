@@ -9,16 +9,17 @@ Grafana and the sensor ingestion paths remain unchanged.
 - Complete the [Get Started prerequisites](../get-started.md).
 - Use Python 3.12 or later for the example client.
 - Set the existing database and Grafana credentials.
-- The MCP server queries the embedded InfluxDB 3 Core service using the admin token
-   loaded from `.secrets/admin-token.json` by deployment recipes.
+- The MCP server accesses embedded InfluxDB 3 Core with the admin token loaded
+   from `.secrets/admin-token.json` by deployment recipes. Treat MCP as a privileged service.
 - Set `HOST_IP` to the gateway's IPv4 address.
-- Use an analytics image with `/config`, `/udfs/package`, the native Kapacitor task API,
-  and a `/stop_pipeline` endpoint that shuts down the Kapacitor daemon.
+- Use an analytics image that exposes the `/health`, `/config`, and `/plugin/package`
+   endpoints and runs InfluxDB 3 Core with Processing Engine support.
 
-The server uses Kapacitor directly for running-task status and the microservice's
-`/stop_pipeline` endpoint for complete shutdown. Images whose stop endpoint only
-disables a task must be rebuilt with complete daemon shutdown support, together
-with the MCP image. The server verifies daemon shutdown before reporting success.
+The MCP server uploads the application plugin and model archive to `/plugin/package`
+and applies its configuration through `/config`. It reads task state from Core's
+`system.processing_engine_triggers` table and disables the selected task through
+Core's processing-engine trigger API. Stopping the task does not stop TSAM, Core,
+or sensor ingestion.
 
 ## Deploy
 
@@ -135,9 +136,9 @@ The server rejects control requests when a different UDF task is configured.
 | Tool | Result |
 | --- | --- |
 | `describe` | Tools, schemas, processing mode, classification codes, and operational guidance |
-| `get_pipeline_status` | Daemon health and selected task state, including `not_configured` and `stopped` |
+| `get_pipeline_status` | Analytics health and selected Core task state, including `not_configured` and `stopped` |
 | `start_pipeline` | Verified enabled state, selected device, and change indicator |
-| `stop_pipeline` | Verified daemon shutdown (`stopped`) or an explicit unconfigured state |
+| `stop_pipeline` | Verified disabled Core task (`stopped`) or an explicit unconfigured state |
 | `list_sources` | Paginated source identifiers observed in the requested time window |
 | `list_insights_data` | Paginated points, classification, analysis flag, and timing values in seconds |
 | `get_anomaly_summary` | Processed, analysed, unanalysed, anomalous, and per-severity counts |
@@ -167,7 +168,9 @@ Counts cannot include expired data; the stack defaults to one-hour retention.
 The server does not expose arbitrary InfluxQL, uploads from clients, shell commands, vision, fusion, or LLM explanations.
 Database and analytics errors are explicit, sanitized tool failures.
 Partial startup failures identify the completed deployment stages.
-The existing database user has broad privileges; provision a separate read-only database identity for MCP when deployment policy requires it.
+This Core Community deployment provisions and shares an admin token; it does not
+provision a separate read-only database identity. MCP exposes fixed data queries
+and task controls, but its InfluxDB token remains privileged.
 
 ## Validate and stop
 

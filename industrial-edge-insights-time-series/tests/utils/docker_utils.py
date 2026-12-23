@@ -475,8 +475,8 @@ def wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIME
         poll_interval (int): Seconds between poll attempts (default: 5).
         accept_503 (bool): If True (default) treat HTTP 503 as ready (service up,
             no config yet — common right after ``make up`` before initial POST).
-            Pass ``False`` after a config POST to wait for the kapacitor restart
-            to fully complete (HTTP 200 only).
+            Pass ``False`` after a config POST to wait for the processing-engine
+            reload to complete (HTTP 200 only).
 
     Returns:
         bool: True if the service is responding within the timeout, False otherwise.
@@ -828,13 +828,6 @@ def wait_until_container_healthy(name, timeout, poll_interval=5):
     return False
 
 
-def count_container_log_occurrences(container_name, text):
-    """Count occurrences of text in a container's stdout and stderr logs."""
-    result = common_utils.exec_command(["docker", "logs", container_name], capture_output=True, text=True)
-    assert_condition(result.returncode == 0, f"docker logs {container_name} failed: {(result.stderr or '').strip()}")
-    return ((result.stdout or "") + (result.stderr or "")).count(text)
-
-
 def fetch_mcp_gateway_certificate(dest_path, container_name=CONTAINERS["nginx_proxy"]["name"], timeout=60):
     """Copy the gateway's self-signed certificate out of the nginx container (generated at container start)."""
     deadline = time.time() + timeout
@@ -900,7 +893,7 @@ def call_mcp_tool(venv_python, tool, mcp_url, ca_file, arguments=None):
 
 
 def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU"):
-    """Deploy with MCP=true, drive every example_client tool and verify the TSAM start/stop logs.
+    """Deploy with MCP=true and verify tool results and Core processing-engine state.
 
     Args:
         context: Context from the setup_wind_turbine_environment fixture
@@ -927,7 +920,6 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         base_containers.append(CONTAINERS["opcua_server"]["name"])
     else:
         assert_condition(False, f"Unsupported ingestion '{ingestion}'; use 'mqtt' or 'opcua'")
-    tsam = CONTAINERS["time_series_analytics"]["name"]
     mcp_server = CONTAINERS["mcp_server"]["name"]
 
     try:
@@ -962,16 +954,11 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         status = call_mcp_tool(venv_python, "get_pipeline_status", mcp_url, ca_file)
         assert_condition(status["status"] != "enabled", f"Analytics should wait for start_pipeline, got: {status}")
 
-        starts_before = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_START_LOG)
         started = call_mcp_tool(venv_python, "start_pipeline", mcp_url, ca_file, {"time_series_inf_device": device})
         assert_condition(
             started["status"] == "enabled" and started.get("device") == device and not started["execution_error"],
             f"start_pipeline did not enable the task on {device}: {started}",
         )
-        starts_after = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_START_LOG)
-        logger.info(f"'{constants.MCP_PIPELINE_TSAM_START_LOG}' in {tsam} logs: {starts_before} -> {starts_after}")
-        assert_condition(starts_after > starts_before, f"No start-pipeline log line found in {tsam} logs")
-
         # Raw ingestion is independent of analytics, so poll until processed points appear.
         logger.info(f"Waiting up to {constants.MCP_ANALYTICS_OUTPUT_TIMEOUT}s for processed analytics output...")
         output_deadline = time.time() + constants.MCP_ANALYTICS_OUTPUT_TIMEOUT
@@ -986,6 +973,7 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         )
 
         if device == "GPU":
+            tsam = CONTAINERS["time_series_analytics"]["name"]
             assert_condition(
                 verify_sklearnex_device_offload(tsam, device, timeout=constants.WIND_TURBINE_GPU_LOG_TIMEOUT),
                 "sklearnex did not confirm accelerated GPU inference in logs",
@@ -1010,12 +998,8 @@ def run_mcp_pipeline_flow(context, venv_python, ca_dir, ingestion, device="CPU")
         sources = call_mcp_tool(venv_python, "list_sources", mcp_url, ca_file)
         assert_condition(isinstance(sources["items"], list), f"Unexpected list_sources result: {sources}")
 
-        stops_before = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_STOP_LOG)
         stopped = call_mcp_tool(venv_python, "stop_pipeline", mcp_url, ca_file)
         assert_condition(stopped["status"] == "stopped", f"stop_pipeline did not stop the pipeline: {stopped}")
-        stops_after = count_container_log_occurrences(tsam, constants.MCP_PIPELINE_TSAM_STOP_LOG)
-        logger.info(f"'{constants.MCP_PIPELINE_TSAM_STOP_LOG}' in {tsam} logs: {stops_before} -> {stops_after}")
-        assert_condition(stops_after > stops_before, f"No stop-pipeline log line found in {tsam} logs")
 
         final_status = call_mcp_tool(venv_python, "get_pipeline_status", mcp_url, ca_file)
         assert_condition(final_status["status"] == "stopped", f"Pipeline should be stopped, got: {final_status}")

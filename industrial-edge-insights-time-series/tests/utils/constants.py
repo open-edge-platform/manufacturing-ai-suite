@@ -125,15 +125,12 @@ WIND_TURBINE_ALERT_LOG_TIMEOUT = 180        # Timeout for finding alert patterns
 WIND_TURBINE_GPU_LOG_TIMEOUT = 300          # Timeout for finding GPU log entry after GPU config POST
 WIND_TURBINE_GPU_RESTART_GRACE = 30         # Extra grace period after GPU config POST before checking inference logs
 WIND_TURBINE_POST_DEPLOY_SETTLE = 25        # Settle time after `make up` before GPU POST; allows the TSAM trigger to start
-WIND_TURBINE_CONFIG_PRE_POST_STABILIZE = 60   # Settle time before POSTing /ts-api/config (TSAM/kapacitor warmup)
-WIND_TURBINE_CONFIG_POST_POST_STABILIZE = 45  # Settle time after POSTing /ts-api/config so kapacitor reloads task
+WIND_TURBINE_CONFIG_PRE_POST_STABILIZE = 60   # Settle time before POSTing /ts-api/config (TSAM warmup)
+WIND_TURBINE_CONFIG_POST_POST_STABILIZE = 45  # Settle time after /ts-api/config so the processing engine reloads task
 WIND_TURBINE_OPCUA_ALERT_SETTLE = 360         # Max time to wait for OPC UA alerts after restart when polling logs
 # Required for OPC-UA multi-stream so each scaled OPC-UA server container binds to a unique host port
 WIND_TURBINE_OPCUA_PORT_MAPPING = "30003-30100"
 
-# Time Series Analytics (TSAM) log lines written when the MCP start_pipeline / stop_pipeline tools run
-MCP_PIPELINE_TSAM_START_LOG = "Kapacitor Tasks Enabled Successfully"
-MCP_PIPELINE_TSAM_STOP_LOG = "Stopping Kapacitor tasks:"
 # Upper bounds for polled waits; each wait returns as soon as its condition is met
 MCP_SERVER_HEALTHY_TIMEOUT = int(os.getenv("MCP_SERVER_HEALTHY_TIMEOUT", "120"))  # seconds for the MCP server healthcheck
 MCP_ANALYTICS_OUTPUT_TIMEOUT = int(os.getenv("MCP_ANALYTICS_OUTPUT_TIMEOUT", "240"))  # seconds for processed points after start_pipeline
@@ -321,11 +318,6 @@ TEST_NGINX_STARTUP_DELAY = 10      # seconds
 TEST_CURL_TIMEOUT = 30             # seconds
 TEST_PROCESS_CHECK_TIMEOUT = 30    # seconds for process checks
 UDF_DEPLOYMENT_TIMEOUT = 180       # seconds (3 minutes) - aligned with 08Weekly fast approach
-KAPACITOR_READY_TIMEOUT = 600      # seconds - timeout for Kapacitor UDF task readiness
-KAPACITOR_POLL_INTERVAL = 10       # seconds - interval between Kapacitor task probes
-KAPACITOR_TASK_MARKER = "windturbine"  # substring expected in Kapacitor tasks
-KAPACITOR_UDF_INSTALL_TIMEOUT = 420    # seconds - max wait for Kapacitor to install UDF packages and restart
-KAPACITOR_UDF_POLL_INTERVAL = 10       # seconds - polling interval during UDF installation
 MQTT_SAMPLE_TIMEOUT = 240              # seconds - timeout for MQTT sample data verification
 PODS_HEALTHY_CHECK_STATUS_TIMEOUT = 60    # seconds - standard pod cleanup timeout
 PODS_HEALTHY_CHECK_STATUS_TIMEOUT_MULTI = 120  # seconds - extended timeout for multimodal (dual-service) cleanup
