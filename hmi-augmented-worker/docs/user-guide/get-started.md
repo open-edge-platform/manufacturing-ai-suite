@@ -10,7 +10,7 @@ The sample application has mandatory prerequisites that are covered in other doc
 The user is required to refer to the respective documentation for the details. The prerequisites
 listed below cover such dependencies.
 
-- Set up an Ubuntu 24.04 LTS host on the target hardware with Docker and Docker Compose
+- Set up an Ubuntu 24.04 LTS or Ubuntu 26.04 LTS host on the target hardware with Docker and Docker Compose
 installed. To run the HMI on a Windows® Guest OS, also set up a Type-2 hypervisor, such as
 KVM/QEMU, on the host.
 

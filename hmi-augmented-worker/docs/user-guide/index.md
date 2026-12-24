@@ -19,7 +19,7 @@ a single physical machine.
 In this architecture, the HMI application operates within a Windows® virtual machine managed
 by a Type-2 hypervisor such as KVM/QEMU running on an Ubuntu® host.
 The Retrieval-Augmented Generation (RAG) pipeline and supporting AI services are deployed
-natively on the host system, which is Ubuntu 24.04 LTS in this implementation.
+natively on the host system, which is Ubuntu 24.04 LTS or Ubuntu 26.04 LTS in this implementation.
 [Chat Question & Answer Core](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/chat-question-and-answer-core/index.html)
 provides the RAG capability.
 This separation ensures robust isolation between the HMI and AI components, enabling
