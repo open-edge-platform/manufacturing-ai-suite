@@ -8,23 +8,12 @@ This section provides instructions for setting up alerts in **Time Series Analyt
 
 #### Configure MQTT Alerts
 
-The following MQTT alerts are configured for the `Wind Turbine Anomaly Detection` sample app.
-Refer to the `alerts` section of the app's `config.json`:
+InfluxDB 3 runs the anomaly-detection plugin as a Processing Engine trigger. The plugin publishes detected alerts to the configured MQTT broker. Refer to the `alerts.mqtt` section of the sample app's `config.json` for the broker settings:
 
 [wind-turbine-anomaly-detection/time-series-analytics-config/config.json](
 https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/config.json)
 
-#### Configure MQTT Alert in TICK Script
-
-The MQTT `alert()` block is already configured by default in the TICK script for the app.
-Refer to the `alert()` section of the app's TICK script:
-
-[wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick](
-https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick)
-
-> [!NOTE]
-> Setting **QoS** to `1` ensures messages are delivered at least once.
-> Alerts are preserved and re-sent if the MQTT broker reconnects after downtime.
+For this sample, alerts use the `alerts/wind_turbine` topic and QoS `1`. Set `mqtt_topic` in `alerts.mqtt` to publish to a different topic.
 
 ### Docker - Subscribe to MQTT Alerts
 
@@ -36,13 +25,7 @@ Follow the steps to subscribe to the published MQTT alerts.
 docker exec -ti ia-mqtt-broker mosquitto_sub -h localhost -v -t '#' -p 1883
 ```
 
-- To subscribe to a specific MQTT topic, such as `alerts/wind_turbine`, use the command below.
-  Note that the topic information can be found in the TICK Script.
-
-  [wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick](
-  https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick)
-
-  Run:
+- To subscribe to a specific MQTT topic, such as the sample's `alerts/wind_turbine` topic, run:
 
   ```bash
   docker exec -ti ia-mqtt-broker mosquitto_sub -h localhost -v -t alerts/wind_turbine -p 1883
@@ -50,87 +33,37 @@ docker exec -ti ia-mqtt-broker mosquitto_sub -h localhost -v -t '#' -p 1883
 
 ### Docker - Publish OPC-UA Alerts
 
-#### Prerequisite
+InfluxDB 3 runs the anomaly-detection plugin as a Processing Engine trigger. The plugin sends detected alerts to the Time Series Analytics Microservice, which writes each alert to the configured OPC-UA variable.
 
-Ensure that `make up_opcua_ingestion` has been executed by following the steps
-in the [getting started guide](../get-started.md#deploy-with-docker-compose) for the Docker Compose deployment
+#### Configure OPC-UA alerts
 
-To enable OPC-UA alerts in `Time Series Analytics Microservice`, use the following steps.
+Ensure that the Docker Compose deployment with OPC-UA ingestion has been started by following the [getting started guide](../get-started.md#deploy-with-docker-compose).
 
-#### Configuration
-
-#### 1. Configure OPC-UA Alert in TICK Script
-
-The following code snippets show how to add the OPC-UA alert, if not
-already added.
-
-[wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick](
-https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/tick_scripts/windturbine_anomaly_detector.tick)
-
-Replace this in place of the MQTT alert section in the TICK script:
+Apply the OPC-UA alert configuration from the sample's config directory:
 
 ```bash
-data0
-    |alert()
-        .crit(lambda: "anomaly_status" > 0)
-        .message('Anomaly detected: Wind Speed: {{ index .Fields "wind_speed" }}, Grid Active Power: {{ index .Fields "grid_active_power" }}, Anomaly Status: {{ index .Fields "anomaly_status" }}')
-        .noRecoveries()
-        .post('http://localhost:5000/opcua_alerts')
-        .timeout(30s)
-```
-
-> [!NOTE]
->
-> - The `noRecoveries()` method suppresses recovery alerts, ensuring only critical alerts are sent.
-
-#### 2. Upload the new UDF deployment package
-
-To copy the TICK script and upload the new UDF deployment package, run the following commands:
-
-```bash
-cd industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection # path relative to git clone folder
-cd time-series-analytics-config
-export SAMPLE_APP="wind-turbine-anomaly-detection"
-
-rm -f ${SAMPLE_APP}.tar
-tar cf ${SAMPLE_APP}.tar models/ tick_scripts/ udfs/
-curl -X POST https://127.0.0.1:3000/ts-api/udfs/package -F "file=@${SAMPLE_APP}.tar" -k
-```
-
-> [!NOTE]
-> If the `curl` command fails with `502`, wait briefly and retry the command. This response
-> can occur while the Time Series Analytics Microservice is still becoming ready.
-
-#### 3. Configuring OPC-UA Alert in config.json
-
-Make the following REST API call to the Time Series Analytics microservice using
-[`config-opcua.json`](https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/config-opcua.json),
-which replaces the `mqtt` alerts key from `config.json` with the `opcua` key and its specific details:
-
-[wind-turbine-anomaly-detection/time-series-analytics-config/config.json](
-https://github.com/open-edge-platform/manufacturing-ai-suite/blob/main/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config/config.json)
-
-```sh
 cd industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection/time-series-analytics-config
-curl -k -X 'POST' \
-'https://127.0.0.1:3000/ts-api/config' \
--H 'accept: application/json' \
--H 'Content-Type: application/json' \
--d @config-opcua.json
+curl -k -X POST \
+    'https://127.0.0.1:3000/ts-api/config' \
+    -H 'accept: application/json' \
+    -H 'Content-Type: application/json' \
+    --data-binary @config-opcua.json
 ```
+
+This replaces the MQTT alert configuration with the `opcua` settings in [`config-opcua.json`](../../../apps/wind-turbine-anomaly-detection/time-series-analytics-config/config-opcua.json). For the sample server, these settings target `opc.tcp://ia-opcua-server:4840/freeopcua/server/`, namespace `1`, node ID `2004`. Change the URL and node values if using a different OPC-UA server. The URL above assumes the default host and Grafana port; adjust them for your deployment.
 
 ### Docker - Subscribe to OPC UA Alerts using Sample OPCUA Subscriber
 
-1. Install Python packages `asyncio` and `asyncua` to run the sample OPC UA subscriber:
+1. Install `asyncua` to run the sample OPC UA subscriber. `asyncio` is included with Python:
 
    ```bash
    python3 -m venv venv
    source venv/bin/activate
-   pip install asyncio asyncua
+    pip install asyncua
    ```
 
-2. Run the following sample OPC UA subscriber by updating the `<IP-Address of OPCUA Server>`
-   to read the alerts published to server on tag `ns=1;i=2004` from Time Series Analytics Microservice:
+2. Save the following code as `opcua_subscriber.py`. Replace `<IP-Address of OPCUA Server>`
+    with the address of the OPC-UA server. The subscriber reads alerts from node `ns=1;i=2004`.
 
    ```python
    import asyncio
@@ -152,6 +85,9 @@ curl -k -X 'POST' \
        asyncio.run(main())
    ```
 
-## Supporting Resources
+   Run the script from your shell with the virtual environment activated. Do not paste the code
+   into the interactive Python prompt (`>>>`):
 
-- [Kapacitor MQTT Alert Documentation](https://docs.influxdata.com/kapacitor/v1/reference/event_handlers/mqtt/).
+   ```bash
+   python3 opcua_subscriber.py
+   ```

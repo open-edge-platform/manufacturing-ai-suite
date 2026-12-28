@@ -31,7 +31,7 @@ Use the same flag for deployment, status, teardown, and image publishing.
 
 | Target | Effect |
 |---|---|
-| `check_env_variables` | Validates `INFLUXDB_USERNAME/PASSWORD`, `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters (`INFLUXDB_USERNAME` must not be `admin`). Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
+| `check_env_variables` | Validates `VISUALIZER_GRAFANA_USER/PASSWORD` in `.env`, plus `MCP_USERNAME/PASSWORD` when `MCP=true`. Usernames: letters only, at least 5 characters. Passwords: alphanumeric, at least 10 characters, with at least one letter and one digit |
 
 ## Deploy (Docker Compose)
 
@@ -59,7 +59,7 @@ and post `config.json` (or `config-batch.json`) to `/ts-api/config`.
 - `ingestion_interval` — simulator ingestion interval (default `"1s"`)
 - `number_of_data_points_per_stream` — when set, enables
   `ENABLE_BENCHMARKING=true` and sets `BENCHMARK_TOTAL_PTS`, a per-stream
-  limit in the wind-turbine UDFs (`points_received[stream_src]`); pass the
+  limit in the wind-turbine plugin (`POINTS_RECEIVED[source]`); pass the
   per-stream count unchanged. [Benchmarking](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/how-to-guides/benchmarking.html)
   currently says to multiply by `num_of_streams`, which conflicts with the code.
 - `batch` — append as a second goal (e.g.
@@ -74,9 +74,9 @@ and post `config.json` (or `config-batch.json`) to `/ts-api/config`.
   Set `MCP_USERNAME` and `MCP_PASSWORD` first.
   Deploy with the `batch` goal to select the batch UDF.
   Use authenticated MCP `start_pipeline` to activate analytics.
-  The server uses native Kapacitor task APIs for running-task status and the
-  microservice `/stop_pipeline` endpoint for verified daemon shutdown.
-  Rebuild task-only analytics images with complete shutdown support.
+  The server reads task state from InfluxDB 3 Core's processing-engine trigger
+  table and disables the selected trigger through Core's API. Stopping analytics
+  leaves TSAM, Core, and sensor ingestion running.
   Read `docs/user-guide/how-to-guides/use-mcp-server.md` for verified TLS
   and the warning about input received while analytics is stopped.
 

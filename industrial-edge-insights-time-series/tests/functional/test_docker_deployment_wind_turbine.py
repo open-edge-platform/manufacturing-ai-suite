@@ -148,20 +148,9 @@ def test_multiple_runs_opcua(setup_wind_turbine_environment):
         logger.info(f"Containers found in cycle {i+1}: {len(containers) if containers else 0}")
         assert_condition(containers, "No containers found after OPCUA deployment")
 
-        # Step 1: Configure OPC UA alert in TICK script
-        logger.info(f"Cycle {i+1} Step 1: Configuring OPC UA alert in TICK script...")
-        tick_result = docker_utils.check_and_update_tick_script(setup="opcua")
-        assert_condition(tick_result is not None, f"Cycle {i+1}: Failed to configure OPC UA alert in TICK script")
-
-        # Step 2: Upload UDF deployment package
-        logger.info(f"Cycle {i+1} Step 2: Uploading UDF deployment package...")
-        upload_result = docker_utils.upload_udf_tar_package(constants.WIND_SAMPLE_APP)
-        assert_condition(upload_result == True, f"Cycle {i+1}: Failed to upload UDF deployment package")
-
-        # Step 3: Configure OPC UA alert in config.json
-        logger.info(f"Cycle {i+1} Step 3: Configuring OPC UA alert in config.json...")
+        logger.info(f"Cycle {i+1}: Configuring OPC UA alert in config.json...")
         config_result = docker_utils.update_config_file("opcua")
-        assert_condition(config_result == True, f"Cycle {i+1}: Failed to configure OPC UA alert in config.json")
+        assert_condition(config_result == True, f"Cycle {i+1}: Failed to configure OPC UA Core trigger")
 
         # Cleanup between iterations (except last one which is handled by fixture)
         if i < 2:
@@ -181,20 +170,10 @@ def test_switch_mqtt_to_opcua_ingestion(setup_wind_turbine_environment):
     logger.info(f"Switch MQTT to OPCUA result: {switch_result}")
     assert_condition(switch_result == True, "Assertion failed")
 
-    # Step 1: Configure OPC UA alert in TICK script
-    logger.info("Step 1: Configuring OPC UA alert in TICK script...")
-    tick_result = docker_utils.check_and_update_tick_script(setup="opcua")
-    assert_condition(tick_result is not None, "Failed to configure OPC UA alert in TICK script")
-
-    # Step 2: Upload UDF deployment package
-    logger.info("Step 2: Uploading UDF deployment package...")
-    upload_result = docker_utils.upload_udf_tar_package(constants.WIND_SAMPLE_APP)
-    assert_condition(upload_result == True, "Failed to upload UDF deployment package")
-
-    # Step 3: Configure OPC UA alert in config.json
-    logger.info("Step 3: Configuring OPC UA alert in config.json...")
+    # Select OPC UA alerting through Core trigger config.
+    logger.info("Configuring OPC UA alert in config.json...")
     config_result = docker_utils.update_config_file("opcua")
-    assert_condition(config_result == True, "Failed to configure OPC UA alert in config.json")
+    assert_condition(config_result == True, "Failed to configure OPC UA Core trigger")
     # Cleanup handled by fixture
     
 
@@ -294,15 +273,48 @@ def test_loglevel_configuration(setup_wind_turbine_environment):
         # Update log level to DEBUG
         common_utils.update_log_level("DEBUG")
 
-        # Restart container to apply the new log level setting
-        logger.info(f"Restarting container {container_name} to apply DEBUG log level...")
-        restart_exit_code = docker_utils.restart_container(container_name)
-        logger.info(f"Container restart exit code: {restart_exit_code}")
-        assert_condition(restart_exit_code == 0, f"Failed to restart container {container_name}, exit code: {restart_exit_code}")
+        # Avoid restoring the persistent config before its /tmp plugin package is uploaded again.
+        remove_config = common_utils.exec_command(
+            ["docker", "exec", "--user", "0", container_name, "rm", "-f",
+             "/var/lib/influxdb3/data/tsam-config.json"],
+            capture_output=True,
+            text=True,
+        )
+        assert_condition(remove_config.returncode == 0,
+                         f"Failed to clear persisted TSAM config before recreation: {remove_config.stderr}")
 
-        # Poll until service is ready after restart instead of sleeping blindly
-        logger.info("Waiting for container to stabilize after restart...")
-        assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), f"ts-api health endpoint did not become ready after restarting '{container_name}'")
+        logger.info(f"Recreating container {container_name} to apply DEBUG log level...")
+        recreate_exit_code = docker_utils.recreate_container(
+            container_name,
+            sample_app=constants.WIND_SAMPLE_APP,
+            environment_overrides={"LOG_LEVEL": "DEBUG"},
+        )
+        logger.info(f"Container recreation exit code: {recreate_exit_code}")
+        assert_condition(recreate_exit_code == 0,
+                         f"Failed to recreate container {container_name}, exit code: {recreate_exit_code}")
+
+        # Poll until service is ready after recreation instead of sleeping blindly
+        logger.info("Waiting for container to stabilize after recreation...")
+        service_ready = docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT)
+        if not service_ready:
+            for label, command in (
+                ("container state", ["docker", "inspect", "--format", "{{json .State}}", container_name]),
+                ("container logs", ["docker", "logs", "--tail", "1000", container_name]),
+            ):
+                diagnostic = common_utils.exec_command(
+                    command,
+                    capture_output=True,
+                    text=True,
+                )
+                logger.error("Recent %s for %s:\n%s", label, container_name,
+                             diagnostic.stdout or diagnostic.stderr)
+        assert_condition(service_ready, f"ts-api health endpoint did not become ready after recreating '{container_name}'")
+
+        logger.info("Restoring the wind-turbine plugin package after recreation...")
+        assert_condition(
+            docker_utils.upload_plugin_package(constants.WIND_SAMPLE_APP),
+            "Failed to re-upload the wind-turbine plugin after container recreation",
+        )
 
         # Trigger some activity to generate DEBUG logs by checking container status
         logger.info("Triggering activity to generate DEBUG logs...")
@@ -360,16 +372,16 @@ def test_mqtt_alerts(setup_wind_turbine_environment):
     logger.info("TC_013: Testing MQTT alerts functionality")
     context = setup_wind_turbine_environment
 
-    # Ensure UDF is reset to MQTT mode for test determinism
-    logger.info("Pre-flight: ensuring loaded UDF is in MQTT mode")
-    if not docker_utils.reset_loaded_udf_to("mqtt"):
-        pytest.fail("reset_loaded_udf_to('mqtt') failed — see logs above")
-
     # Phase 1: Deploy MQTT stack
     logger.info("[DEBUG] Phase 1/4: Deploying MQTT stack...")
     deploy_ok = context["deploy_mqtt"]()
     logger.info(f"[DEBUG] deploy_mqtt returned: {deploy_ok}")
     assert_condition(deploy_ok, "MQTT deployment failed before alert validation could start")
+
+    # Ensure the Core plugin is in MQTT mode for test determinism now that TSAM is running.
+    logger.info("Pre-flight: ensuring Core plugin is in MQTT mode")
+    if not docker_utils.reset_loaded_plugin_to("mqtt"):
+        pytest.fail("reset_loaded_plugin_to('mqtt') failed — see logs above")
 
     # Phase 2: Pre-validation health checks
     tsam_name = constants.CONTAINERS["time_series_analytics"]["name"]
@@ -456,9 +468,8 @@ def test_mqtt_alerts(setup_wind_turbine_environment):
 def test_opcua_alerts(setup_wind_turbine_environment, request):
     """TC_014: Testing OPCUA alerts functionality.
 
-    The underlying ``validate_opcua_alert_system`` helper performs 5 sequential
-    steps (TICK script update → UDF tar upload → config POST → OPC-UA server
-    restart → log pattern search).  When the helper returns False the only
+    The underlying ``validate_opcua_alert_system`` helper uploads the Core plugin,
+    posts the trigger config, and checks the alert log pattern. When it returns False the only
     signal is the assertion message, which makes triage hard.
 
     This test adds explicit pre-checks and on-failure log dumps so CI output
@@ -469,11 +480,11 @@ def test_opcua_alerts(setup_wind_turbine_environment, request):
     logger.info("TC_014: Testing OPCUA alerts functionality")
     context = setup_wind_turbine_environment
 
-    # Reset UDF to MQTT baseline on teardown so later tests don't inherit the OPC-UA TICK.
+    # Reset the Core plugin config to MQTT on teardown.
     def _reset_to_mqtt_baseline():
         try:
-            ok = docker_utils.reset_loaded_udf_to("mqtt")
-            logger.info(f"TC_014 teardown: reset_loaded_udf_to('mqtt') -> {ok}")
+            ok = docker_utils.reset_loaded_plugin_to("mqtt")
+            logger.info(f"TC_014 teardown: reset_loaded_plugin_to('mqtt') -> {ok}")
         except Exception as exc:
             logger.warning(f"TC_014 teardown reset failed: {exc}")
     request.addfinalizer(_reset_to_mqtt_baseline)
@@ -569,6 +580,15 @@ def test_influxdb_data_with_mqtt(setup_wind_turbine_environment):
     logger.info("Polling until service is ready and data is flowing...")
     assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), "ts-api health endpoint did not become ready before querying InfluxDB (MQTT)")
 
+    expected_measurements = [
+        constants.WIND_TURBINE_INGESTED_TOPIC,
+        constants.WIND_TURBINE_ANALYTICS_TOPIC,
+    ]
+    assert_condition(
+        docker_utils.wait_until_influxdb_data(expected_measurements),
+        f"Core data did not arrive in expected MQTT measurements: {expected_measurements}",
+    )
+
     # Test InfluxDB data retrieval
     influxdb_data = docker_utils.execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["name"])
 
@@ -590,6 +610,15 @@ def test_influxdb_data_with_opcua(setup_wind_turbine_environment):
     # Poll until service is ready before querying InfluxDB
     logger.info("Polling until service is ready and data is flowing...")
     assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), "ts-api health endpoint did not become ready before querying InfluxDB (OPC-UA)")
+
+    expected_measurements = [
+        constants.WIND_TURBINE_INGESTED_TOPIC,
+        constants.WIND_TURBINE_ANALYTICS_TOPIC,
+    ]
+    assert_condition(
+        docker_utils.wait_until_influxdb_data(expected_measurements),
+        f"Core data did not arrive in expected OPC-UA measurements: {expected_measurements}",
+    )
 
     # Test InfluxDB data retrieval
     influxdb_data = docker_utils.execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["name"])
@@ -745,20 +774,9 @@ def test_opcua_multi_stream_scalability(setup_wind_turbine_environment):
             # Poll until all containers are up instead of sleeping blindly
             docker_utils.wait_until_containers_up(_WIND_OPCUA_CONTAINERS, timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT)
 
-            # Step 1: Configure OPC UA alert in TICK script
-            logger.info(f"Step 1: Configuring OPC UA alert in TICK script for {num_streams} streams...")
-            tick_result = docker_utils.check_and_update_tick_script(setup="opcua")
-            assert_condition(tick_result is not None, f"Failed to configure OPC UA alert in TICK script for {num_streams} streams")
-
-            # Step 2: Upload UDF deployment package
-            logger.info(f"Step 2: Uploading UDF deployment package for {num_streams} streams...")
-            upload_result = docker_utils.upload_udf_tar_package(constants.WIND_SAMPLE_APP)
-            assert_condition(upload_result == True, f"Failed to upload UDF deployment package for {num_streams} streams")
-
-            # Step 3: Configure OPC UA alert in config.json
-            logger.info(f"Step 3: Configuring OPC UA alert in config.json for {num_streams} streams...")
+            logger.info(f"Configuring OPC UA alert in config.json for {num_streams} streams...")
             config_result = docker_utils.update_config_file("opcua")
-            assert_condition(config_result == True, f"Failed to configure OPC UA alert in config.json for {num_streams} streams")
+            assert_condition(config_result == True, f"Failed to configure OPC UA Core trigger for {num_streams} streams")
 
             # Verify containers are running
             containers = docker_utils.get_the_deployed_containers()
