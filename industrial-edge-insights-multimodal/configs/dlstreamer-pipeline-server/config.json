@@ -31,7 +31,7 @@
                         },
                         {
                             "type": "s3_write",
-                            "bucket": "dlstreamer-pipeline-results",
+                            "path": "dlstreamer-pipeline-results",
                             "folder_prefix": "weld-defect-classification",
                             "block": false
                         }]

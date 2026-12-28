@@ -293,12 +293,36 @@ def on_message(client, userdata, msg):
             # logger.info(f"Received from TS: {payload}")
             
         elif msg.topic == VISION_TOPIC:
-            # Process vision-based defect detection message
-            if "metadata" not in payload or "rtp" not in payload["metadata"] or "sender_ntp_unix_timestamp_ns" not in payload["metadata"]["rtp"]:
-                logger.warning(f"missing RTP timestamp metadata in vision message. Skipping timestamp-based fusion for frame_id: {payload['metadata'].get('frame_id', 'unknown')}")
-                time = payload["metadata"]["time"]
-            else:
-                time = payload["metadata"]["rtp"]["sender_ntp_unix_timestamp_ns"]
+            metadata = payload.get("metadata")
+            if not isinstance(metadata, dict):
+                logger.warning("Vision message has no metadata object; skipping")
+                return
+
+            # dlsps2 wraps frame metadata in metadata.messages[0].
+            messages = metadata.get("messages")
+            if isinstance(messages, list) and messages and isinstance(messages[0], dict):
+                metadata = {**metadata, **messages[0]}
+                payload["metadata"] = metadata
+
+            rtp = metadata.get("rtp")
+            frame_time = (
+                rtp.get("sender_ntp_unix_timestamp_ns")
+                if isinstance(rtp, dict)
+                else None
+            )
+            if frame_time is None:
+                frame_time = metadata.get("time")
+            if frame_time is None:
+                logger.warning(
+                    "Vision message has no usable timestamp; skipping frame_id: %s",
+                    metadata.get("frame_id", "unknown"),
+                )
+                return
+            if isinstance(frame_time, str):
+                frame_time = parse_ts_string_to_ns(frame_time)
+            time = int(frame_time)
+
+            if isinstance(rtp, dict) and rtp.get("sender_ntp_unix_timestamp_ns") is not None:
                 queues["vision"].append(payload)
             
             # Debug: uncomment to see incoming messages
@@ -309,6 +333,28 @@ def on_message(client, userdata, msg):
             )
 
             # Write vision weld classification results to InfluxDB
+            fields = {
+                "objects": str(metadata.get("objects", [])),
+                "metadata": str(metadata),
+            }
+            resolution = metadata.get("resolution")
+            if isinstance(resolution, dict):
+                fields["resolution"] = str(resolution)
+            for key in ("height", "width"):
+                value = metadata.get(key)
+                if value is None and isinstance(resolution, dict):
+                    value = resolution.get(key)
+                if value is not None:
+                    fields[key] = int(value)
+            for key in ("frame_id", "channels", "timestamp"):
+                value = metadata.get(key)
+                if value is not None:
+                    fields[key] = int(value)
+            for key in ("caps", "img_handle", "img_format", "pipeline", "gva_meta", "tags"):
+                value = metadata.get(key)
+                if value is not None:
+                    fields[key] = str(value)
+
             json_body = [{
                 "measurement": VISION_MEASUREMENT,
                 "time": ns_to_iso8601_utc(int(time)),
@@ -317,22 +363,7 @@ def on_message(client, userdata, msg):
                     "label": vision_classification,
                     "confidence": vision_confidence
                 },
-                "fields": {
-                    "frame_id": int(payload["metadata"]["frame_id"]),
-                    "height": int(payload["metadata"]["height"]),
-                    "width": int(payload["metadata"]["width"]),
-                    "channels": int(payload["metadata"]["channels"]),
-                    "caps": str(payload["metadata"]["caps"]),
-                    "img_handle": str(payload["metadata"]["img_handle"]),
-                    "objects": str(payload["metadata"]["objects"]),
-                    "img_format": str(payload["metadata"]["img_format"]),
-                    "pipeline": str(payload["metadata"]["pipeline"]),
-                    "gva_meta": str(payload["metadata"]["gva_meta"]),
-                    "resolution": str(payload["metadata"]["resolution"]),
-                    "tags": str(payload["metadata"]["tags"]),
-                    "metadata": str(payload["metadata"]),
-                    "timestamp": int(payload["metadata"]["timestamp"])
-                }
+                "fields": fields
             }]
             try:
                 influx_client.write_points(json_body)
