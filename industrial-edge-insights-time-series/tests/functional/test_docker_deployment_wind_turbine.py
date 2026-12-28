@@ -273,15 +273,48 @@ def test_loglevel_configuration(setup_wind_turbine_environment):
         # Update log level to DEBUG
         common_utils.update_log_level("DEBUG")
 
-        # Restart container to apply the new log level setting
-        logger.info(f"Restarting container {container_name} to apply DEBUG log level...")
-        restart_exit_code = docker_utils.restart_container(container_name)
-        logger.info(f"Container restart exit code: {restart_exit_code}")
-        assert_condition(restart_exit_code == 0, f"Failed to restart container {container_name}, exit code: {restart_exit_code}")
+        # Avoid restoring the persistent config before its /tmp plugin package is uploaded again.
+        remove_config = common_utils.exec_command(
+            ["docker", "exec", "--user", "0", container_name, "rm", "-f",
+             "/var/lib/influxdb3/data/tsam-config.json"],
+            capture_output=True,
+            text=True,
+        )
+        assert_condition(remove_config.returncode == 0,
+                         f"Failed to clear persisted TSAM config before recreation: {remove_config.stderr}")
 
-        # Poll until service is ready after restart instead of sleeping blindly
-        logger.info("Waiting for container to stabilize after restart...")
-        assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), f"ts-api health endpoint did not become ready after restarting '{container_name}'")
+        logger.info(f"Recreating container {container_name} to apply DEBUG log level...")
+        recreate_exit_code = docker_utils.recreate_container(
+            container_name,
+            sample_app=constants.WIND_SAMPLE_APP,
+            environment_overrides={"LOG_LEVEL": "DEBUG"},
+        )
+        logger.info(f"Container recreation exit code: {recreate_exit_code}")
+        assert_condition(recreate_exit_code == 0,
+                         f"Failed to recreate container {container_name}, exit code: {recreate_exit_code}")
+
+        # Poll until service is ready after recreation instead of sleeping blindly
+        logger.info("Waiting for container to stabilize after recreation...")
+        service_ready = docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT)
+        if not service_ready:
+            for label, command in (
+                ("container state", ["docker", "inspect", "--format", "{{json .State}}", container_name]),
+                ("container logs", ["docker", "logs", "--tail", "1000", container_name]),
+            ):
+                diagnostic = common_utils.exec_command(
+                    command,
+                    capture_output=True,
+                    text=True,
+                )
+                logger.error("Recent %s for %s:\n%s", label, container_name,
+                             diagnostic.stdout or diagnostic.stderr)
+        assert_condition(service_ready, f"ts-api health endpoint did not become ready after recreating '{container_name}'")
+
+        logger.info("Restoring the wind-turbine plugin package after recreation...")
+        assert_condition(
+            docker_utils.upload_plugin_package(constants.WIND_SAMPLE_APP),
+            "Failed to re-upload the wind-turbine plugin after container recreation",
+        )
 
         # Trigger some activity to generate DEBUG logs by checking container status
         logger.info("Triggering activity to generate DEBUG logs...")
@@ -339,16 +372,16 @@ def test_mqtt_alerts(setup_wind_turbine_environment):
     logger.info("TC_013: Testing MQTT alerts functionality")
     context = setup_wind_turbine_environment
 
-    # Ensure the Core plugin is in MQTT mode for test determinism.
-    logger.info("Pre-flight: ensuring Core plugin is in MQTT mode")
-    if not docker_utils.reset_loaded_plugin_to("mqtt"):
-        pytest.fail("reset_loaded_plugin_to('mqtt') failed — see logs above")
-
     # Phase 1: Deploy MQTT stack
     logger.info("[DEBUG] Phase 1/4: Deploying MQTT stack...")
     deploy_ok = context["deploy_mqtt"]()
     logger.info(f"[DEBUG] deploy_mqtt returned: {deploy_ok}")
     assert_condition(deploy_ok, "MQTT deployment failed before alert validation could start")
+
+    # Ensure the Core plugin is in MQTT mode for test determinism now that TSAM is running.
+    logger.info("Pre-flight: ensuring Core plugin is in MQTT mode")
+    if not docker_utils.reset_loaded_plugin_to("mqtt"):
+        pytest.fail("reset_loaded_plugin_to('mqtt') failed — see logs above")
 
     # Phase 2: Pre-validation health checks
     tsam_name = constants.CONTAINERS["time_series_analytics"]["name"]
@@ -547,6 +580,15 @@ def test_influxdb_data_with_mqtt(setup_wind_turbine_environment):
     logger.info("Polling until service is ready and data is flowing...")
     assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), "ts-api health endpoint did not become ready before querying InfluxDB (MQTT)")
 
+    expected_measurements = [
+        constants.WIND_TURBINE_INGESTED_TOPIC,
+        constants.WIND_TURBINE_ANALYTICS_TOPIC,
+    ]
+    assert_condition(
+        docker_utils.wait_until_influxdb_data(expected_measurements),
+        f"Core data did not arrive in expected MQTT measurements: {expected_measurements}",
+    )
+
     # Test InfluxDB data retrieval
     influxdb_data = docker_utils.execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["name"])
 
@@ -568,6 +610,15 @@ def test_influxdb_data_with_opcua(setup_wind_turbine_environment):
     # Poll until service is ready before querying InfluxDB
     logger.info("Polling until service is ready and data is flowing...")
     assert_condition(docker_utils.wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT), "ts-api health endpoint did not become ready before querying InfluxDB (OPC-UA)")
+
+    expected_measurements = [
+        constants.WIND_TURBINE_INGESTED_TOPIC,
+        constants.WIND_TURBINE_ANALYTICS_TOPIC,
+    ]
+    assert_condition(
+        docker_utils.wait_until_influxdb_data(expected_measurements),
+        f"Core data did not arrive in expected OPC-UA measurements: {expected_measurements}",
+    )
 
     # Test InfluxDB data retrieval
     influxdb_data = docker_utils.execute_influxdb_commands(container_name=constants.CONTAINERS["influxdb"]["name"])

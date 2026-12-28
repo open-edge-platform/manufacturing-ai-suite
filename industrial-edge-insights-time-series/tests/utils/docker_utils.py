@@ -273,6 +273,35 @@ def restart_container(name):
     result = common_utils.exec_command(["docker", "restart", name])
     return result.returncode
 
+def recreate_container(name, sample_app=None, environment_overrides=None):
+    """Recreate a Compose service with the test's current environment."""
+    success, original_dir = check_and_set_working_directory(return_original=True)
+    if not success:
+        logger.error("Failed to set working directory to recreate container %s", name)
+        return 1
+
+    try:
+        _, token = get_influxdb_credentials()
+        if not token:
+            logger.error("Core admin token is unavailable; cannot recreate container %s", name)
+            return 1
+        compose_env = {**os.environ, "INFLUXDB3_AUTH_TOKEN": token}
+        if sample_app:
+            compose_env["SAMPLE_APP"] = sample_app
+        if environment_overrides:
+            compose_env.update(environment_overrides)
+        result = common_utils.exec_command(
+            ["docker", "compose", "up", "-d", "--no-deps", "--force-recreate", name],
+            capture_output=True,
+            text=True,
+            env=compose_env,
+        )
+        if result.returncode != 0:
+            logger.error("Failed to recreate %s: %s", name, result.stderr or result.stdout)
+        return result.returncode
+    finally:
+        os.chdir(original_dir)
+
 def get_images_from_docker_compose(compose_file_path=None):
     """
     Extract image names from docker-compose.yml files
@@ -512,6 +541,33 @@ def wait_until_service_ready(timeout=constants.WIND_TURBINE_CONTAINER_READY_TIME
         time.sleep(poll_interval)
     logger.error(f"✗ Service did not become ready within {timeout}s")
     return False
+
+
+def wait_until_influxdb_data(measurements, timeout=constants.WIND_TURBINE_CONTAINER_READY_TIMEOUT,
+                             poll_interval=constants.WIND_TURBINE_POLL_INTERVAL):
+    """Wait until each Core measurement contains at least one row."""
+    if isinstance(measurements, str):
+        measurements = [measurements]
+
+    deadline = time.monotonic() + timeout
+    while True:
+        missing = [
+            measurement for measurement in measurements
+            if not common_utils.check_influxdb_data(
+                measurement,
+                timeout=constants.WIND_TURBINE_CURL_TIMEOUT,
+            )
+        ]
+        if not missing:
+            logger.info("Core data available in all expected measurements: %s", measurements)
+            return True
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            logger.error("Timed out waiting for Core data in measurements: %s", missing)
+            return False
+        logger.info("Waiting for Core data in measurements: %s", missing)
+        time.sleep(min(poll_interval, remaining))
 
 def generate_password(length=10):
     """Generate a secure random password with at least one digit."""
@@ -2169,17 +2225,18 @@ def measure_deployment_time(ingestion_type, iterations=None):
 
     for i in range(iterations):
         logger.info(f"\n=== Test Iteration {i+1}/{iterations} ===")
-        start = time.time()
 
         try:
             logger.info(f"Starting {ingestion_type} deployment...")
-            success = invoke_make_up_mqtt_ingestion() if ingestion_type == "mqtt" else invoke_make_up_opcua_ingestion()
+            if ingestion_type == "mqtt":
+                success, deploy_time = invoke_make_up_mqtt_ingestion(measure_time=True)
+            else:
+                success, deploy_time = invoke_make_up_opcua_ingestion(measure_time=True)
 
             if success:
                 # Check if all containers are up and running
                 logger.info("Checking container status...")
                 containers_up = check_make_status()
-                deploy_time = time.time() - start
 
                 if containers_up:
                     times.append(deploy_time)
@@ -2187,7 +2244,6 @@ def measure_deployment_time(ingestion_type, iterations=None):
                 else:
                     logger.error("✗ Deployment failed: Containers not running properly")
             else:
-                deploy_time = time.time() - start
                 logger.error(f"✗ Deployment failed after {deploy_time:.1f}s")
 
         except Exception as e:
