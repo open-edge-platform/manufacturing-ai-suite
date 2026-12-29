@@ -5,7 +5,7 @@
 #
 # Based on:
 #   open-edge-platform/dlstreamer — scripts/download_models/download_ultralytics_models.py
-#   https://github.com/open-edge-platform/dlstreamer/blob/master/scripts/download_models/download_ultralytics_models.py
+#   https://github.com/open-edge-platform/dlstreamer/blob/main/scripts/download_models/download_ultralytics_models.py
 #   Copyright (C) 2018-2026 Intel Corporation — SPDX-License-Identifier: MIT
 #
 """download_models.py — Download Ultralytics models and export to OpenVINO format.

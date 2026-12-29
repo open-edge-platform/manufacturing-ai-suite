@@ -4,15 +4,14 @@
 
 **Release Date**: December 9, 2026
 
+**Release Date**: December 10, 2026
+
 **Improved**:
 
-- Consumed latest DL Streamer Pipeline Server version 2026.3.0.
-- Updated the Pallet Defect Detection model with Geti 3.2.0.
-- Stability and robustness improvements in the script that calculates stream density.
-
-**Removed**:
-
-- Removed helm deployment.
+- Updated to the latest DL Streamer Pipeline Server version 2026.3.0.
+- Updated the Pallet Defect Detection model with Geti™ 3.2.0.
+- Improved stability and robustness of the script that calculates stream density.
+- Removed Helm deployment.
 
 ## Version 2026.2.1 (Pallet Defect Detection 2.8.1; PCB Anomaly Detection 1.4.1)
 

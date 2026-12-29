@@ -1,10 +1,8 @@
-<!--hide_directive>
 ```{eval-rst}
 .. meta::
    :description: Business-objective prompts that turn a plain-language manufacturing
       quality goal into a running Intel Edge AI application.
 ```
-hide_directive-->
 
 # Manufacturing Application Builder
 
@@ -75,7 +73,9 @@ technical decision to the orchestrator skill.
 The orchestrator is a skill that runs in an AI coding agent. You need:
 
 - An AI agent tool that supports skills, such as GitHub Copilot in Visual Studio Code.
-- Node.js 22.20 or later, `git`, and internet access to install skills with `npx`.
+- Node.js 22.20 or later and internet access to install skills with `npx`. After you approve
+  the plan, the orchestrator installs any missing delegate skill, including
+  `manufacturing-app-recipe`, with `npx skills`. You don't need to clone this repository.
 - Docker with Docker Compose v2 on the host where the application runs. The orchestrator lists
   any further requirements, such as free ports and Intel GPU access, in the plan.
 
@@ -107,11 +107,22 @@ Ready-to-use, business-objective prompts that you can copy and paste into your A
 Each tile is built from a prompt file in the `skills/prompts/` directory. Select a tile to view the
 full prompt, and then copy it.
 
-<link rel="stylesheet" href="../../_static/manufacturing-prompt-library-files/prompt-catalog.css">
-<div id="prompt-catalog" class="prompt-catalog" data-prompts-path="../../_static/manufacturing-prompt-library-files/prompts/" data-prompts="pump-failure-prediction,weld-defect-detection,pcb-solder-inspection,production-line-early-warning">
-  <p class="prompt-catalog-loading">Loading prompts…</p>
-</div>
-<script src="../../_static/manufacturing-prompt-library-files/prompt-catalog.js"></script>
+<!--hide_directive
+```{eval-rst}
+
+.. raw:: html
+
+   <link rel="stylesheet" href="../../_static/manufacturing-prompt-library-files/prompt-catalog.css">
+   <div id="prompt-catalog" class="prompt-catalog"
+        data-prompts-path="../../_static/manufacturing-prompt-library-files/prompts/"
+        data-prompts="pump-failure-prediction,weld-defect-detection,pcb-solder-inspection,production-line-early-warning">
+     <p class="prompt-catalog-loading">Loading prompts…</p>
+   </div>
+
+   <script src="../../_static/manufacturing-prompt-library-files/prompt-catalog.js"></script>
+```
+hide_directive-->
+
 
 ---
 
