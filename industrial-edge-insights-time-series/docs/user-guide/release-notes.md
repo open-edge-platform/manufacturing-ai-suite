@@ -2,7 +2,7 @@
 
 ## Version 2026.3
 
-**December 2026**
+**Release Date**: December 9, 2026
 
 This release introduces **AI agent skills for deploying the app and MCP server**, **AI agent skills for building the Time Series sample app**, **Docker Compose-only deployment**, and **2026.3.0 service images**, alongside reliability fixes and documentation improvements.
 

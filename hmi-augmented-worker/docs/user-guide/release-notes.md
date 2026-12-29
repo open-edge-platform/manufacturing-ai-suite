@@ -1,6 +1,6 @@
 # Release Notes: HMI Augmented Worker
 
-## Version RC1
+## Version 1.0.0
 
 **Release Date**: 14 July 2025
 
