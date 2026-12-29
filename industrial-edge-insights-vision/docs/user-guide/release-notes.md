@@ -1,6 +1,6 @@
 # Release Notes: Pallet Defect Detection and PCB Anomaly Detection
 
-## Version 2.9.0 (Pallet Defect Detection) and Version 1.5.0 (PCB Anomaly Detection)
+## Version 2026.3 (Pallet Defect Detection 2.9.0; PCB Anomaly Detection 1.5.0)
 
 **Release Date**: December 10, 2026
 
@@ -11,7 +11,7 @@
 - Improved stability and robustness of the script that calculates stream density.
 - Removed Helm deployment.
 
-## Version 2.8.1 (Pallet Defect Detection) and Version 1.4.1 (PCB Anomaly Detection)
+## Version 2026.2.1 (Pallet Defect Detection 2.8.1; PCB Anomaly Detection 1.4.1)
 
 **Release Date**: September 18, 2026
 
@@ -23,7 +23,7 @@
   The frame browsing console moved from `/minio/` to `/storage/`, protected by HTTP Basic Auth
   using the same credentials.
 
-## Version 2.8.0 (Pallet Defect Detection) and Version 1.4.0 (PCB Anomaly Detection)
+## Version 2026.2 (Pallet Defect Detection 2.8.0; PCB Anomaly Detection 1.4.0)
 
 **Release Date**: September 10, 2026
 
@@ -36,14 +36,18 @@
 
 - Consumed latest DL Streamer Pipeline Server version 2026.2.0.
 
-## Version 2.7.0 (Pallet Defect Detection) and Version 1.3.0 (PCB Anomaly Detection)
+## Version 2026.1 (Pallet Defect Detection 2.7.0; PCB Anomaly Detection 1.3.0)
+
+**Release Date**: June 17, 2026
 
 **New**:
 
 - Qualified on the Intel® Core™ Series 3 processor.
 - Deprecated Edge Manageability Framework deployment packages.
 
-## Version 2.6.0 (Pallet Defect Detection) and Version 1.2.0 (PCB Anomaly Detection)
+## Version 2026.0 (Pallet Defect Detection 2.6.0; PCB Anomaly Detection 1.2.0)
+
+**Release Date**: March 2026
 
 **New**:
 
