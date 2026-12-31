@@ -1,0 +1,22 @@
+dbrp "datain"."autogen"
+
+var data0 = stream
+        |from()
+                .database('datain')
+                .retentionPolicy('autogen')
+                .measurement('weld-sensor-data')
+        @weld_defect_predictor()
+data0
+        |influxDBOut()
+                .buffer(0)
+                .database('datain')
+                .measurement('weld-defect-prediction-data')
+                .retentionPolicy('autogen')
+data0
+        |alert()
+                .crit(lambda: "alert_event" > 0)
+                .message('{{ index .Fields "alert_message" }}')
+                .noRecoveries()
+                .mqtt('my_mqtt_broker')
+                .topic('alerts/weld_defect_prediction')
+                .qos(1)

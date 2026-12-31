@@ -16,6 +16,9 @@ guide at <https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-ma
 
 - `app=<name>` selects the sample app (default `wind-turbine-anomaly-detection`).
   Must be one of `SAMPLE_APP_LIST` in the Makefile or `make` errors out.
+  The list has `wind-turbine-anomaly-detection` and `weld-defect-prediction`.
+- `weld-defect-prediction` is in `MQTT_STREAM_ONLY_APPS`. `make` errors out for
+  `up_opcua_ingestion` or `batch` with this app.
 
 ## Build
 

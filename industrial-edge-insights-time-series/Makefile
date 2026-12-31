@@ -5,7 +5,9 @@
 #
 
 DEFAULT_SAMPLE_APP := wind-turbine-anomaly-detection
-SAMPLE_APP_LIST := wind-turbine-anomaly-detection
+SAMPLE_APP_LIST := wind-turbine-anomaly-detection weld-defect-prediction
+# Sample apps that support MQTT ingestion in stream mode only
+MQTT_STREAM_ONLY_APPS := weld-defect-prediction
 MAKEFLAGS += --no-print-directory
 
 ifdef app
@@ -16,6 +18,12 @@ SAMPLE_APP := $(app)
 else
 $(info Using default Sample app: $(DEFAULT_SAMPLE_APP))
 SAMPLE_APP := $(DEFAULT_SAMPLE_APP)
+endif
+
+ifneq ($(filter $(SAMPLE_APP),$(MQTT_STREAM_ONLY_APPS)),)
+ifneq ($(filter up_opcua_ingestion batch,$(MAKECMDGOALS)),)
+$(error Sample app '$(SAMPLE_APP)' supports only 'make up_mqtt_ingestion' without 'batch')
+endif
 endif
 
 # Assign default value to num_of_streams if not provided
@@ -368,11 +376,13 @@ help:
 	@echo "  make build_copyleft_sources       - Build all Docker images including copyleft licensed sources"
 	@echo "      Optional: INCLUDE=validation"
 	@echo "  make up_mqtt_ingestion            - Start Docker containers using MQTT ingestion"
-	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"
+	@echo "      Optional: app (wind-turbine-anomaly-detection [default] or weld-defect-prediction), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"
 	@echo "      Example: make up_mqtt_ingestion app=wind-turbine-anomaly-detection num_of_streams=2"
+	@echo "      Example: make up_mqtt_ingestion app=weld-defect-prediction"
 	@echo "  make up_opcua_ingestion           - Start Docker containers using OPC UA ingestion"
 	@echo "      Optional: app (default: wind-turbine-anomaly-detection), num_of_streams (default: 1), number_of_data_points_per_stream, ingestion_interval"
 	@echo "      Example: make up_opcua_ingestion app=wind-turbine-anomaly-detection num_of_streams=2"
+	@echo "      Not supported for app=weld-defect-prediction"
 	@echo "  make down                         - Stop Docker containers and remove volumes"
 	@echo "      No parameters required."
 	@echo "  make status                       - Show status of deployed containers and check for errors"
@@ -385,6 +395,7 @@ help:
 	@echo "  make <ingestion_target> batch      - Run batch processing with an ingestion target"
 	@echo "      Required: ingestion_target must be up_mqtt_ingestion or up_opcua_ingestion"
 	@echo "      Optional: app (default: wind-turbine-anomaly-detection)"
+	@echo "      Not supported for app=weld-defect-prediction"
 	@echo "      Example: make up_mqtt_ingestion batch app=wind-turbine-anomaly-detection"
 	@echo "      Example: make up_opcua_ingestion batch app=wind-turbine-anomaly-detection"
 	@echo "  make help                         - Display this help message"

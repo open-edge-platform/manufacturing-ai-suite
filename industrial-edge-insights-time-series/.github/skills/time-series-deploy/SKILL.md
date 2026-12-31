@@ -140,9 +140,10 @@ Relative to `<skill-dir>`:
 
 ## Step 1: Choose app, ingestion path, and mode
 
-- `app` (default `wind-turbine-anomaly-detection`; this is the only entry in
-  `SAMPLE_APP_LIST` today — check the live Makefile before assuming others
-  exist).
+- `app` (default `wind-turbine-anomaly-detection`; `SAMPLE_APP_LIST` also has
+  `weld-defect-prediction` — check the live Makefile before assuming others
+  exist). `weld-defect-prediction` supports only `make up_mqtt_ingestion`
+  without `batch`; `make` stops with an error for the other paths.
 - Ingestion path: MQTT (`make up_mqtt_ingestion`) or OPC-UA
   (`make up_opcua_ingestion`, supported only for
   `wind-turbine-anomaly-detection`) — see [Get Started](https://docs.openedgeplatform.intel.com/dev/edge-ai-suites/ai-suite-manufacturing/industrial-edge-insights-time-series/get-started.html).

@@ -1,0 +1,430 @@
+{
+  "model_file": "weld_defect_predictor.pkl",
+  "trained_at": "2026-12-30T06:30:25+00:00",
+  "algorithms": {
+    "gas_check": "RandomForestClassifier",
+    "checkpoint": "RandomForestClassifier"
+  },
+  "intel_patched": true,
+  "versions": {
+    "python": "3.13.18",
+    "numpy": "2.6.0",
+    "scikit-learn": "1.10.0",
+    "scikit-learn-intelex": "2026.3.0",
+    "joblib": "1.6.0"
+  },
+  "classes": [
+    "Burnthrough",
+    "Crater_Cracks",
+    "Excessive_Convexity",
+    "Excessive_Penetration",
+    "Good",
+    "Lack_of_Fusion",
+    "Overlap",
+    "Porosity",
+    "Porosity_w_Excessive_Penetration",
+    "Spatter",
+    "Undercut",
+    "Warping"
+  ],
+  "checkpoint_seconds": [
+    1.0,
+    2.0,
+    3.0,
+    5.0
+  ],
+  "risk_threshold": 0.854,
+  "gas_threshold": 0.5,
+  "feature_names": [
+    "Pressure_mean",
+    "Pressure_std",
+    "Pressure_min",
+    "Pressure_max",
+    "Pressure_slope",
+    "CO2 Weld Flow_mean",
+    "CO2 Weld Flow_std",
+    "CO2 Weld Flow_min",
+    "CO2 Weld Flow_max",
+    "CO2 Weld Flow_slope",
+    "Feed_mean",
+    "Feed_std",
+    "Feed_min",
+    "Feed_max",
+    "Feed_slope",
+    "Primary Weld Current_mean",
+    "Primary Weld Current_std",
+    "Primary Weld Current_min",
+    "Primary Weld Current_max",
+    "Primary Weld Current_slope",
+    "Secondary Weld Voltage_mean",
+    "Secondary Weld Voltage_std",
+    "Secondary Weld Voltage_min",
+    "Secondary Weld Voltage_max",
+    "Secondary Weld Voltage_slope",
+    "wire_rate",
+    "power_mean",
+    "voltage_per_amp_mean",
+    "arc_dropout_fraction",
+    "pre_arc_pressure_mean",
+    "pre_arc_pressure_min"
+  ],
+  "pre_arc_feature_names": [
+    "pre_arc_pressure_mean",
+    "pre_arc_pressure_min"
+  ],
+  "data": {
+    "steel_type": "FE410",
+    "welds": 3541,
+    "training_welds": 3320,
+    "held_out_sessions": [
+      "7_spatter",
+      "burnthrough_weld_12_12-14-22_butt_joint",
+      "crater_cracks_7_03-20-23_Fe410",
+      "excessive_convexity_1_03-04-23_Fe410",
+      "excessive_penetration_3_02-19-23_Fe410",
+      "good_weld_5_02-16-23_Fe410",
+      "lack_of_fusion_10_11-21-22_butt",
+      "overlap_3_03-22-23_Fe410",
+      "porosity_w-excessive_penetration_10_11_01_22_butt_joint",
+      "porosity_w_ep_6_02-26-23_Fe410",
+      "undercut_5_03-15-23_Fe410",
+      "warping_weld_4_11_09_22_butt_joint"
+    ]
+  },
+  "evaluation": {
+    "cross_validation": {
+      "10": {
+        "accuracy": 0.7930099427538415,
+        "macro_recall": 0.8143950640299055,
+        "recall": {
+          "Burnthrough": 0.789272030651341,
+          "Crater_Cracks": 0.943089430894309,
+          "Excessive_Convexity": 0.9666666666666667,
+          "Excessive_Penetration": 0.7769423558897243,
+          "Good": 0.8530670470756063,
+          "Lack_of_Fusion": 0.7653846153846153,
+          "Overlap": 0.9917355371900827,
+          "Porosity": 0.6233333333333333,
+          "Porosity_w_Excessive_Penetration": 0.7921052631578948,
+          "Spatter": 0.9525547445255474,
+          "Undercut": 0.8916666666666667,
+          "Warping": 0.4269230769230769
+        },
+        "welds": 3319,
+        "alerted_so_far": {
+          "defect": 0.7937356760886173,
+          "good": 0.03566333808844508,
+          "by_class": {
+            "Burnthrough": 0.5517241379310345,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.6516290726817042,
+            "Good": 0.03566333808844508,
+            "Lack_of_Fusion": 0.7346153846153847,
+            "Overlap": 1.0,
+            "Porosity": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 0.9854014598540146,
+            "Undercut": 1.0,
+            "Warping": 0.18846153846153846
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.7297378728532691,
+          "macro_recall": 0.7466039140802355
+        }
+      },
+      "20": {
+        "accuracy": 0.8174148840012052,
+        "macro_recall": 0.8374471023224368,
+        "recall": {
+          "Burnthrough": 0.8045977011494253,
+          "Crater_Cracks": 0.9512195121951219,
+          "Excessive_Convexity": 0.9833333333333333,
+          "Excessive_Penetration": 0.7944862155388471,
+          "Good": 0.8644793152639088,
+          "Lack_of_Fusion": 0.7615384615384615,
+          "Overlap": 1.0,
+          "Porosity": 0.6466666666666666,
+          "Porosity_w_Excessive_Penetration": 0.8210526315789474,
+          "Spatter": 0.9963503649635036,
+          "Undercut": 0.8833333333333333,
+          "Warping": 0.5423076923076923
+        },
+        "welds": 3319,
+        "alerted_so_far": {
+          "defect": 0.8223834988540871,
+          "good": 0.04136947218259629,
+          "by_class": {
+            "Burnthrough": 0.6206896551724138,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.6992481203007519,
+            "Good": 0.04136947218259629,
+            "Lack_of_Fusion": 0.8076923076923077,
+            "Overlap": 1.0,
+            "Porosity": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.24615384615384617
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.7640855679421512,
+          "macro_recall": 0.7911043981910074
+        }
+      },
+      "30": {
+        "accuracy": 0.8216330219945767,
+        "macro_recall": 0.843223773288787,
+        "recall": {
+          "Burnthrough": 0.8160919540229885,
+          "Crater_Cracks": 0.9512195121951219,
+          "Excessive_Convexity": 0.9916666666666667,
+          "Excessive_Penetration": 0.8070175438596491,
+          "Good": 0.8459343794579173,
+          "Lack_of_Fusion": 0.7846153846153846,
+          "Overlap": 1.0,
+          "Porosity": 0.6933333333333334,
+          "Porosity_w_Excessive_Penetration": 0.8157894736842105,
+          "Spatter": 0.9963503649635036,
+          "Undercut": 0.8666666666666667,
+          "Warping": 0.55
+        },
+        "welds": 3319,
+        "alerted_so_far": {
+          "defect": 0.8346065699006876,
+          "good": 0.042796005706134094,
+          "by_class": {
+            "Burnthrough": 0.6551724137931034,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.7117794486215538,
+            "Good": 0.042796005706134094,
+            "Lack_of_Fusion": 0.8423076923076923,
+            "Overlap": 1.0,
+            "Porosity": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.28076923076923077
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.7637842723711962,
+          "macro_recall": 0.8019540046478895
+        }
+      },
+      "50": {
+        "accuracy": 0.8180174751431154,
+        "macro_recall": 0.8424730236066345,
+        "recall": {
+          "Burnthrough": 0.7624521072796935,
+          "Crater_Cracks": 0.9512195121951219,
+          "Excessive_Convexity": 0.9833333333333333,
+          "Excessive_Penetration": 0.8170426065162907,
+          "Good": 0.8345221112696148,
+          "Lack_of_Fusion": 0.7884615384615384,
+          "Overlap": 1.0,
+          "Porosity": 0.6966666666666667,
+          "Porosity_w_Excessive_Penetration": 0.8131578947368421,
+          "Spatter": 1.0,
+          "Undercut": 0.9166666666666666,
+          "Warping": 0.5461538461538461
+        },
+        "welds": 3319,
+        "alerted_so_far": {
+          "defect": 0.841100076394194,
+          "good": 0.04992867332382311,
+          "by_class": {
+            "Burnthrough": 0.6743295019157088,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.7268170426065163,
+            "Good": 0.04992867332382311,
+            "Lack_of_Fusion": 0.8461538461538461,
+            "Overlap": 1.0,
+            "Porosity": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.3
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.7312443507080446,
+          "macro_recall": 0.7659486349886836
+        }
+      },
+      "gas_check": {
+        "welds": 3320,
+        "porosity_alert_rate": 1.0,
+        "other_alert_rate": 0.0030303030303030303
+      }
+    },
+    "held_out_sessions": {
+      "10": {
+        "accuracy": 0.8340807174887892,
+        "macro_recall": 0.8477272727272728,
+        "recall": {
+          "Burnthrough": 0.4,
+          "Crater_Cracks": 1.0,
+          "Excessive_Convexity": 1.0,
+          "Excessive_Penetration": 1.0,
+          "Good": 0.7,
+          "Lack_of_Fusion": 1.0,
+          "Overlap": 1.0,
+          "Porosity_w_Excessive_Penetration": 0.825,
+          "Spatter": 1.0,
+          "Undercut": 1.0,
+          "Warping": 0.4
+        },
+        "welds": 223,
+        "alerted_so_far": {
+          "defect": 0.7931034482758621,
+          "good": 0.15,
+          "by_class": {
+            "Burnthrough": 0.0,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.95,
+            "Good": 0.15,
+            "Lack_of_Fusion": 0.95,
+            "Overlap": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.0
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.7937219730941704,
+          "macro_recall": 0.815909090909091
+        }
+      },
+      "20": {
+        "accuracy": 0.8923766816143498,
+        "macro_recall": 0.8931818181818183,
+        "recall": {
+          "Burnthrough": 0.55,
+          "Crater_Cracks": 1.0,
+          "Excessive_Convexity": 1.0,
+          "Excessive_Penetration": 1.0,
+          "Good": 0.75,
+          "Lack_of_Fusion": 1.0,
+          "Overlap": 1.0,
+          "Porosity_w_Excessive_Penetration": 0.975,
+          "Spatter": 1.0,
+          "Undercut": 1.0,
+          "Warping": 0.55
+        },
+        "welds": 223,
+        "alerted_so_far": {
+          "defect": 0.7980295566502463,
+          "good": 0.15,
+          "by_class": {
+            "Burnthrough": 0.0,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.95,
+            "Good": 0.15,
+            "Lack_of_Fusion": 0.95,
+            "Overlap": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.05
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.852017937219731,
+          "macro_recall": 0.8545454545454546
+        }
+      },
+      "30": {
+        "accuracy": 0.8699551569506726,
+        "macro_recall": 0.8704545454545456,
+        "recall": {
+          "Burnthrough": 0.5,
+          "Crater_Cracks": 1.0,
+          "Excessive_Convexity": 0.95,
+          "Excessive_Penetration": 1.0,
+          "Good": 0.55,
+          "Lack_of_Fusion": 1.0,
+          "Overlap": 1.0,
+          "Porosity_w_Excessive_Penetration": 0.975,
+          "Spatter": 1.0,
+          "Undercut": 1.0,
+          "Warping": 0.6
+        },
+        "welds": 223,
+        "alerted_so_far": {
+          "defect": 0.7980295566502463,
+          "good": 0.15,
+          "by_class": {
+            "Burnthrough": 0.0,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 0.95,
+            "Good": 0.15,
+            "Lack_of_Fusion": 0.95,
+            "Overlap": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.05
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.8789237668161435,
+          "macro_recall": 0.890909090909091
+        }
+      },
+      "50": {
+        "accuracy": 0.8654708520179372,
+        "macro_recall": 0.875,
+        "recall": {
+          "Burnthrough": 0.4,
+          "Crater_Cracks": 1.0,
+          "Excessive_Convexity": 1.0,
+          "Excessive_Penetration": 1.0,
+          "Good": 0.55,
+          "Lack_of_Fusion": 1.0,
+          "Overlap": 1.0,
+          "Porosity_w_Excessive_Penetration": 0.875,
+          "Spatter": 1.0,
+          "Undercut": 1.0,
+          "Warping": 0.8
+        },
+        "welds": 223,
+        "alerted_so_far": {
+          "defect": 0.8029556650246306,
+          "good": 0.15,
+          "by_class": {
+            "Burnthrough": 0.0,
+            "Crater_Cracks": 1.0,
+            "Excessive_Convexity": 1.0,
+            "Excessive_Penetration": 1.0,
+            "Good": 0.15,
+            "Lack_of_Fusion": 0.95,
+            "Overlap": 1.0,
+            "Porosity_w_Excessive_Penetration": 1.0,
+            "Spatter": 1.0,
+            "Undercut": 1.0,
+            "Warping": 0.05
+          }
+        },
+        "per_reading_baseline": {
+          "accuracy": 0.8026905829596412,
+          "macro_recall": 0.8073365231259969
+        }
+      },
+      "gas_check": {
+        "welds": 223,
+        "porosity_alert_rate": 1.0,
+        "other_alert_rate": 0.0
+      }
+    }
+  }
+}

@@ -84,6 +84,8 @@ cd industrial-edge-insights-time-series
 > - If `CONTINUOUS_SIMULATOR_INGESTION` is set to `false`, you may see the `[inputs.opcua] status not OK for node` message in the `telegraf`
 >   logs for OPC-UA ingestion after a single data ingestion loop. This message can be ignored.
 > - `make up_opcua_ingestion` is supported only for `Wind Turbine Anomaly Detection` sample app
+> - To deploy the `Weld Defect Prediction` sample app, run `make up_mqtt_ingestion app=weld-defect-prediction`.
+>   Refer to [Weld Defect Prediction](./weld-defect-prediction/index.md).
 
 <!--hide_directive::::{tab-set}
 :::{tab-item}hide_directive--> **Wind Turbine Anomaly Detection**

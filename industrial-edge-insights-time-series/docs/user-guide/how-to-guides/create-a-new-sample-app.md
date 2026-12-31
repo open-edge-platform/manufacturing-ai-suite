@@ -6,6 +6,10 @@ by configuring the generic `Time Series AI Stack`. Create a copy of the
 `manufacturing-ai-suite/industrial-edge-insights-time-series/apps/wind-turbine-anomaly-detection`
 folder and replace the folder name with the sample app name to be created.
 
+The `Weld Defect Prediction` sample app
+(`manufacturing-ai-suite/industrial-edge-insights-time-series/apps/weld-defect-prediction`)
+is a second reference. It uses MQTT ingestion only, and its UDF keeps a state between data points.
+
 ## Steps to follow
 
 ### Configuration

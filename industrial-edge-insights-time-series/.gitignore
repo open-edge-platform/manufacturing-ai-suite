@@ -5,6 +5,8 @@ configs/grafana/dashboards/grafana-dashboard.json
 
 venv/
 # Python cache
+apps/**/__pycache__/
 tests/**/__pycache__/
 tests/__pycache__/
 tests/functional/tests.log
+.pytest_cache/
