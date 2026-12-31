@@ -7,6 +7,9 @@ In the Energy Sector unexpected equipment failures result in costly downtime and
 [Wind Turbine Anomaly Detection](./wind-turbine-anomaly-detection/index.md) demonstrates a time series use case by detecting anomalous power generation patterns in wind turbines,
 relative to wind speed.
 
+[Weld Defect Prediction](./weld-defect-prediction/index.md) predicts the defect class of a weld
+from the weld sensor data in the first seconds of the weld.
+
 
 They demonstrate how AI driven analytics can improve safety and preventive maintenance in industrial environments.
 
@@ -27,6 +30,12 @@ sample application provide detailed architectural descriptions.
 
 Monitoring power generation anomalies for preventive maintenance.
 :::
+:::{grid-item-card} Weld Defect Prediction
+:class-card: homepage-card-container-big
+:link: ./weld-defect-prediction/index.html
+
+Predicting the defect class of a weld in its first seconds.
+:::
 ::::
 hide_directive-->
 
@@ -37,6 +46,7 @@ hide_directive-->
 get-started
 how-to-guides
 wind-turbine-anomaly-detection/index
+weld-defect-prediction/index
 troubleshooting
 Release Notes <release-notes>
 

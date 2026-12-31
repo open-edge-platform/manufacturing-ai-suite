@@ -13,14 +13,14 @@ as short pointers to this file.
 
 ## What This App Is
 
-Industrial Edge Insights - Time Series demonstrates time-series anomaly
-detection use cases, currently **wind turbine anomaly detection**, by
-ingesting sensor data via **MQTT** or **OPC-UA**, running it through a
-Time-Series Analytics Microservice (TICKscript/UDF-based), storing results in
-InfluxDB, and visualizing them in Grafana. It ships as a Docker Compose stack
-(Helm/Kubernetes deployment is no longer supported). The repo is structured to
-support additional sample apps under `apps/` in the future (today only
-`wind-turbine-anomaly-detection` is registered). Deeper user docs live under
+Industrial Edge Insights - Time Series demonstrates time-series analytics
+use cases, currently **wind turbine anomaly detection** and **weld defect
+prediction**, by ingesting sensor data via **MQTT** or **OPC-UA**, running it
+through a Time-Series Analytics Microservice (TICKscript/UDF-based), storing
+results in InfluxDB, and visualizing them in Grafana. It ships as a Docker
+Compose stack (Helm/Kubernetes deployment is no longer supported). Sample apps
+live under `apps/`. Two are registered: `wind-turbine-anomaly-detection` and
+`weld-defect-prediction`. Deeper user docs live under
 [`docs/user-guide/`](../docs/user-guide/); this file is the agent-facing map.
 
 ## Deployment Modes
@@ -36,6 +36,14 @@ support additional sample apps under `apps/` in the future (today only
 `app` defaults to `wind-turbine-anomaly-detection` (must match
 `SAMPLE_APP_LIST` in the `Makefile`). Both `up_*` targets run
 `check_env_variables` and `down` first.
+
+`weld-defect-prediction` is in `MQTT_STREAM_ONLY_APPS` in the `Makefile`. It
+supports only `make up_mqtt_ingestion` without `batch`. `make` stops with an
+error for `up_opcua_ingestion` or `batch`. Its UDF imports `weld_tracker.py`
+from the same `udfs/` folder and keeps a state for each `source`. The training
+script in `apps/weld-defect-prediction/training/` imports the same file. Do not
+leave `__pycache__` in `udfs/`; the microservice rejects compiled files in the
+UDF deployment package.
 
 **Use the `time-series-deploy` skill**
 ([`.github/skills/time-series-deploy/SKILL.md`](skills/time-series-deploy/SKILL.md))
@@ -56,6 +64,7 @@ raw commands ad hoc.
 | `simulator/` | `mqtt-publisher/`, `opcua-server/` — synthetic sensor data generators |
 | `generate-telegraf-config.py` | Regenerates multi-stream Telegraf config when `num_of_streams > 1` |
 | `tests/functional/` | pytest suites for Docker Compose deployment, retention, stability, security, GPU |
+| `tests/unit/` | pytest unit tests that need no deployment (`test_weld_tracker.py` for `weld-defect-prediction`) |
 | `docs/user-guide/` | Get-started, build-from-source, alerts/config/custom-UDF/multi-stream/benchmarking how-tos, troubleshooting |
 
 ## Key Environment Variables (`.env`)
